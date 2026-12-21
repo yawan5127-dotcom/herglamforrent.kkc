@@ -12,7 +12,9 @@ export default function App() {
   const [admin, setAdmin] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [resetMode, setResetMode] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [notice, setNotice] = useState('');
   const [booking, setBooking] = useState(null);
   const [customer, setCustomer] = useState({name:'', phone:'', start:'', end:'', notes:''});
@@ -45,14 +47,45 @@ export default function App() {
   useEffect(() => {
     loadProducts();
     if (!supabase) return;
-    supabase.auth.getSession().then(({data}) => { setSession(data.session); checkAdmin(data.session?.user); });
+    supabase.auth.onAuthStateChange((event, s) => {
+  setSession(s);
+  checkAdmin(s?.user);
+  if (event === 'PASSWORD_RECOVERY') setResetMode(true);
+});
     const { data: listener } = supabase.auth.onAuthStateChange((_event, s) => {
       setSession(s); checkAdmin(s?.user);
     });
     return () => listener.subscription.unsubscribe();
   }, []);
 
-  async function signIn(e) {
+  async function updatePassword(e) {
+  e.preventDefault();
+  setNotice('');
+
+  if (newPassword.length < 8) {
+    setNotice('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');
+    return;
+  }
+
+  if (newPassword !== confirmPassword) {
+    setNotice('รหัสผ่านทั้งสองช่องไม่ตรงกัน');
+    return;
+  }
+
+  const { error } = await supabase.auth.updateUser({
+    password: newPassword
+  });
+
+  if (error) {
+    setNotice(error.message);
+    return;
+  }
+
+  setNotice('เปลี่ยนรหัสผ่านเรียบร้อยแล้ว');
+  setResetMode(false);
+  setNewPassword('');
+  setConfirmPassword('');
+}
     e.preventDefault(); setNotice('');
     const { error } = await supabase.auth.signInWithPassword({email, password});
     setNotice(error ? error.message : 'เข้าสู่ระบบแล้ว');
@@ -92,7 +125,38 @@ export default function App() {
   }
 
   if (!supabase) return <main className="setup"><div className="setup-card"><div className="brand-mark">♡</div><h1>Herglamforrent.kkc</h1><p>เว็บไซต์เช่าชุดโทนชมพูหวานละมุน</p><h2>ตั้งค่าการเชื่อมต่อก่อนใช้งาน</h2><p>เพิ่มค่า VITE_SUPABASE_URL และ VITE_SUPABASE_ANON_KEY ใน Environment Variables ของ Vercel ตามคู่มือ SETUP.md</p></div></main>;
-
+  if (resetMode) return (
+    <main className="setup">
+      <form className="setup-card" onSubmit={updatePassword}>
+        <div className="brand-mark">♡</div>
+        <h1>ตั้งรหัสผ่านใหม่</h1>
+        <label>
+          รหัสผ่านใหม่
+          <input
+            type="password"
+            minLength={8}
+            required
+            value={newPassword}
+            onChange={e => setNewPassword(e.target.value)}
+          />
+        </label>
+        <label>
+          ยืนยันรหัสผ่านใหม่
+          <input
+            type="password"
+            minLength={8}
+            required
+            value={confirmPassword}
+            onChange={e => setConfirmPassword(e.target.value)}
+          />
+        </label>
+        <button className="primary" type="submit">
+          บันทึกรหัสผ่านใหม่
+        </button>
+        {notice && <p>{notice}</p>}
+      </form>
+    </main>
+  );
   return <div>
     <header className="topbar"><a className="brand" href="#"><span className="brand-mark">♡</span><span>Herglamforrent<span className="brand-small">.kkc</span></span></a>
       <nav><a href="#collection">ชุดเช่าทั้งหมด</a><a href="#how">วิธีเช่า</a><a href="#contact">ติดต่อร้าน</a></nav>
