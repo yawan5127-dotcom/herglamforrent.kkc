@@ -482,11 +482,23 @@ export default function App() {
                 return (
                   <article className="product-card" key={p.id}>
                     <div className="product-photo">
-                      {images.length ? (
-                        <img src={images[0]} alt={p.name} />
-                      ) : (
-                        <div className="photo-placeholder">♡<small>รูปชุดของคุณ</small></div>
-                      )}
+                   {images.length ? (
+  <img
+    key={`${p.id}-${images[0]}`}
+    src={images[0]}
+    alt={p.name}
+    loading="lazy"
+    onError={(e) => {
+      console.error('โหลดรูปไม่สำเร็จ:', images[0]);
+      e.currentTarget.style.display = 'none';
+      e.currentTarget.parentElement.classList.add('image-error');
+    }}
+  />
+) : (
+  <div className="photo-placeholder">
+    ♡<small>รูปชุดของคุณ</small>
+  </div>
+)}
                       <span className="photo-count">{images.length} รูป</span>
                     </div>
                     <div className="product-info">
