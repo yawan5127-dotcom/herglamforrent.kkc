@@ -86,6 +86,7 @@ export default function App() {
   setNewPassword('');
   setConfirmPassword('');
 }
+    async function signIn(e) {
     e.preventDefault(); setNotice('');
     const { error } = await supabase.auth.signInWithPassword({email, password});
     setNotice(error ? error.message : 'เข้าสู่ระบบแล้ว');
