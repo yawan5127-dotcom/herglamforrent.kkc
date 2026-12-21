@@ -176,3 +176,4 @@ export default function App() {
     {notice && <div className="toast" onClick={()=>setNotice('')}>{notice} <X size={15}/></div>}
   </div>;
 }
+
