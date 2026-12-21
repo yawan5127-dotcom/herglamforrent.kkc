@@ -46,15 +46,14 @@ export default function App() {
 
   useEffect(() => {
     loadProducts();
-    if (!supabase) return;
-    supabase.auth.onAuthStateChange((event, s) => {
-  setSession(s);
-  checkAdmin(s?.user);
-  if (event === 'PASSWORD_RECOVERY') setResetMode(true);
-});
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, s) => {
-      setSession(s); checkAdmin(s?.user);
+     if (!supabase) return;
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s);
+      checkAdmin(s?.user);
+      if (event === 'PASSWORD_RECOVERY') setResetMode(true);
     });
+
     return () => listener.subscription.unsubscribe();
   }, []);
 
