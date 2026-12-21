@@ -521,9 +521,15 @@ style={{ cursor: 'zoom-in' }}
                       </div>
                       {images.length > 1 && (
                         <div className="thumbs">
-                          {images.slice(1).map((u, i) => (
-                            <img src={u} key={i} alt={`${p.name} รูปที่ ${i + 2}`} />
-                          ))}
+                       {images.slice(1).map((u, i) => (
+  <img
+    src={u}
+    key={i}
+    alt={`${p.name} รูปที่ ${i + 2}`}
+    onClick={() => setSelectedImage(u)}
+    style={{ cursor: 'zoom-in' }}
+  />
+))}
                         </div>
                       )}
                     </div>
