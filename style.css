@@ -177,4 +177,23 @@ footer, .icon-btn {
 
 .setup {
   background: #F1E3E1 !important;
+  /* FIX PRODUCT IMAGE DISPLAY */
+.product-photo {
+  overflow: hidden;
+  position: relative;
+}
+
+.product-photo img {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+
+.thumbs img {
+  display: block !important;
+  width: 70px !important;
+  height: 90px !important;
+  object-fit: cover !important;
+}
 }
