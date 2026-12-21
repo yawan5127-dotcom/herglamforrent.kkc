@@ -190,8 +190,7 @@ export default function App() {
   </div>;
 }
 
-/* WINE RED - FULL WEBSITE THEME */
-:root {
+
   --wine: #641D32;
   --wine-dark: #481323;
   --wine-light: #852B45;
