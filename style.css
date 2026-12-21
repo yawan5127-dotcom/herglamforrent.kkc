@@ -197,3 +197,13 @@ footer, .icon-btn {
   object-fit: cover !important;
 }
 }
+.product-photo.image-error::after {
+  content: "โหลดรูปไม่สำเร็จ กรุณาตรวจสอบ URL รูป";
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+  color: #7b2638;
+  font-size: 14px;
+}
