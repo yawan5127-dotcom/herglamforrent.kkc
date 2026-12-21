@@ -224,13 +224,13 @@ export default function App() {
         .from('product-images')
         .getPublicUrl(path);
 
-      const { error: rowError } = await supabase
+            const { error: rowError } = await supabase
         .from('product_images')
         .insert({
           product_id: productId,
           image_url: pub.publicUrl,
           storage_path: path,
-          sort_order: Date.now() + i
+          sort_order: i
         });
 
       if (rowError) {
