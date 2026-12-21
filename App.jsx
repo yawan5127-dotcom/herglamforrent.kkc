@@ -86,6 +86,18 @@ export default function App() {
   setNewPassword('');
   setConfirmPassword('');
 }
+  async function sendResetEmail() {
+  setNotice('');
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin
+  });
+
+  setNotice(error
+    ? error.message
+    : 'ส่งลิงก์ตั้งรหัสผ่านใหม่ไปยังอีเมลแล้ว กรุณาตรวจสอบกล่องจดหมาย'
+  );
+}
     async function signIn(e) {
     e.preventDefault(); setNotice('');
     const { error } = await supabase.auth.signInWithPassword({email, password});
@@ -172,7 +184,7 @@ export default function App() {
     <section className="contact" id="contact"><span className="eyebrow">LET'S TALK</span><h2>มีชุดในฝันอยู่ไหม?</h2><p>ติดต่อร้านเพื่อสอบถามรายละเอียดและวันว่างของชุดได้เลย</p></section>
     {session && admin && <section className="admin" id="admin"><div className="section-heading"><div><span className="eyebrow">STORE MANAGEMENT</span><h2>จัดการชุดของร้าน</h2><p>เพิ่มชุดพร้อมอัปโหลดรูปได้หลายรูปต่อชุด</p></div><button className="outline small" onClick={signOut}><LogOut size={15}/> ออกจากระบบ</button></div><form className="admin-form" onSubmit={addProduct}><div className="form-grid"><label>ชื่อชุด<input required value={newProduct.name} onChange={e=>setNewProduct({...newProduct,name:e.target.value})}/></label><label>ราคาเช่าต่อวัน (บาท)<input required type="number" min="0" value={newProduct.price_per_day} onChange={e=>setNewProduct({...newProduct,price_per_day:e.target.value})}/></label><label>เงินมัดจำ (บาท)<input type="number" min="0" value={newProduct.deposit} onChange={e=>setNewProduct({...newProduct,deposit:e.target.value})}/></label><label>ไซซ์<input value={newProduct.size} onChange={e=>setNewProduct({...newProduct,size:e.target.value})}/></label><label>สี<input value={newProduct.color} onChange={e=>setNewProduct({...newProduct,color:e.target.value})}/></label><label className="wide">รายละเอียด<textarea value={newProduct.description} onChange={e=>setNewProduct({...newProduct,description:e.target.value})}/></label><label className="wide upload-label"><Upload size={18}/> เลือกรูปชุดหลายรูป<input type="file" accept="image/*" multiple onChange={e=>setFiles(Array.from(e.target.files||[]))}/><small>{files.length ? `เลือกแล้ว ${files.length} รูป` : 'กดเพื่อเลือกรูปจากมือถือ'}</small></label></div><button className="primary" type="submit"><Plus size={16}/> เพิ่มชุด</button></form></section>}
     <footer><a className="brand" href="#"><span className="brand-mark">♡</span>Herglamforrent.kkc</a><p>Made with love ♡</p><button className="text-btn" onClick={()=>setShowLogin(true)}>เข้าสู่ระบบเจ้าของร้าน</button></footer>
-    {showLogin && <div className="modal-backdrop" onClick={()=>setShowLogin(false)}><form className="modal" onSubmit={signIn} onClick={e=>e.stopPropagation()}><button type="button" className="modal-close" onClick={()=>setShowLogin(false)}><X/></button><span className="eyebrow">OWNER LOGIN</span><h2>เข้าสู่ระบบเจ้าของร้าน</h2><label>อีเมล<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>รหัสผ่าน<input type="password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="primary" type="submit">เข้าสู่ระบบ</button></form></div>}
+    {showLogin && <div className="modal-backdrop" onClick={()=>setShowLogin(false)}><form className="modal" onSubmit={signIn} onClick={e=>e.stopPropagation()}><button type="button" className="modal-close" onClick={()=>setShowLogin(false)}><X/></button><span className="eyebrow">OWNER LOGIN</span><h2>เข้าสู่ระบบเจ้าของร้าน</h2><label>อีเมล<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>รหัสผ่าน<input type="password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button type="button" className="text-btn" onClick={sendResetEmail}>ลืมรหัสผ่าน? ส่งลิงก์ตั้งรหัสผ่านใหม่</button><button className="primary" type="submit">เข้าสู่ระบบ</button></form></div>}
     {booking && <div className="modal-backdrop" onClick={()=>setBooking(null)}><form className="modal" onSubmit={submitBooking} onClick={e=>e.stopPropagation()}><button type="button" className="modal-close" onClick={()=>setBooking(null)}><X/></button><span className="eyebrow">BOOK YOUR DRESS</span><h2>จอง {booking.name}</h2><p className="modal-price">{money(booking.price_per_day)} / วัน · มัดจำ {money(booking.deposit)}</p><label>ชื่อผู้จอง<input required value={customer.name} onChange={e=>setCustomer({...customer,name:e.target.value})}/></label><label>เบอร์โทร<input required type="tel" value={customer.phone} onChange={e=>setCustomer({...customer,phone:e.target.value})}/></label><div className="form-grid"><label>วันเริ่มเช่า<input required type="date" value={customer.start} onChange={e=>setCustomer({...customer,start:e.target.value})}/></label><label>วันคืนชุด<input required type="date" value={customer.end} onChange={e=>setCustomer({...customer,end:e.target.value})}/></label></div><label>หมายเหตุ<textarea value={customer.notes} onChange={e=>setCustomer({...customer,notes:e.target.value})}/></label><button className="primary" type="submit"><CalendarDays size={16}/> ส่งคำขอจอง</button><small>ระบบจะเปิดรับคำขอจองเมื่อเชื่อมต่อส่วนประมวลผลอย่างปลอดภัยเรียบร้อย</small></form></div>}
     {notice && <div className="toast" onClick={()=>setNotice('')}>{notice} <X size={15}/></div>}
   </div>;
