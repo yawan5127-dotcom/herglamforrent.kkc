@@ -488,11 +488,9 @@ export default function App() {
     src={images[0]}
     alt={p.name}
     loading="lazy"
-    onError={(e) => {
-      console.error('โหลดรูปไม่สำเร็จ:', images[0]);
-      e.currentTarget.style.display = 'none';
-      e.currentTarget.parentElement.classList.add('image-error');
-    }}
+    onError={() => {
+  setNotice(`URL รูปที่โหลดไม่ได้: ${images[0]}`);
+}}
   />
 ) : (
   <div className="photo-placeholder">
