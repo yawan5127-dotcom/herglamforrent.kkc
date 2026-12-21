@@ -20,6 +20,7 @@ const emptyProduct = {
 export default function App() {
   const [products, setProducts] = useState([]);
   const [photos, setPhotos] = useState({});
+  const [selectedImage, setSelectedImage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState(null);
   const [admin, setAdmin] = useState(false);
@@ -489,6 +490,8 @@ export default function App() {
     src={images[0]}
     alt={p.name}
     loading="lazy"
+    onClick={() => setSelectedImage(images[0])}
+style={{ cursor: 'zoom-in' }}
     onError={() => {
   setNotice(`URL รูปที่โหลดไม่ได้: ${images[0]}`);
 }}
@@ -673,7 +676,40 @@ export default function App() {
           </form>
         </div>
       )}
+     {selectedImage && (
+  <div
+    className="modal-backdrop"
+    onClick={() => setSelectedImage(null)}
+    style={{ zIndex: 9999 }}
+  >
+    <div
+      style={{
+        position: 'relative',
+        maxWidth: '95%',
+        maxHeight: '90vh'
+      }}
+      onClick={e => e.stopPropagation()}
+    >
+      <button
+        className="modal-close"
+        onClick={() => setSelectedImage(null)}
+      >
+        <X />
+      </button>
 
+      <img
+        src={selectedImage}
+        alt="รูปชุดขนาดใหญ่"
+        style={{
+          maxWidth: '100%',
+          maxHeight: '85vh',
+          objectFit: 'contain',
+          borderRadius: '12px'
+        }}
+      />
+    </div>
+  </div>
+)}
       {notice && (
         <div className="toast" onClick={() => setNotice('')}>
           {notice} <X size={15} />
