@@ -475,9 +475,10 @@ export default function App() {
           products.length ? (
             <div className="product-grid">
               {products.map(p => {
-                const images = photos[p.id]?.length
-                  ? photos[p.id]
-                  : (p.image_url ? [p.image_url] : []);
+                const images = [
+  ...(photos[p.id] || []),
+  ...(p.image_url ? [p.image_url] : [])
+].filter(Boolean);
 
                 return (
                   <article className="product-card" key={p.id}>
