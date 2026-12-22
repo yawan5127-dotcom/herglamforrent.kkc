@@ -412,7 +412,25 @@ const [adminView, setAdminView] = useState('products');
       setLoadingBookings(false);
     }
   }
+async function updateBookingStatus(bookingId, newStatus) {
+  if (!supabase) return;
 
+  const { error } = await supabase.rpc(
+    'admin_update_rental_booking',
+    {
+      p_booking_id: bookingId,
+      p_new_status: newStatus
+    }
+  );
+
+  if (error) {
+    setNotice('เปลี่ยนสถานะไม่สำเร็จ: ' + error.message);
+    return;
+  }
+
+  setNotice('เปลี่ยนสถานะสำเร็จ');
+  await loadRentalBookings();
+}
   // ฟอร์มสินค้า
   function resetForm() {
     setNewProduct(emptyProduct);
@@ -1260,6 +1278,25 @@ end_time: customer.endTime,
             </div>
 
             <div className="booking-details">
+              <div className="booking-actions">
+  {item.status === 'pending' && (
+    <button
+      type="button"
+      onClick={() => updateBookingStatus(item.id, 'confirmed')}
+    >
+      ยืนยันการจอง
+    </button>
+  )}
+
+  {item.status === 'confirmed' && (
+    <button
+      type="button"
+      onClick={() => updateBookingStatus(item.id, 'completed')}
+    >
+      เช่าสำเร็จ
+    </button>
+  )}
+</div>
               <p><b>ลูกค้า:</b> {item.customer_name}</p>
               <p><b>เบอร์โทร:</b> {item.phone}</p>
               <p><b>วันเริ่มเช่า:</b> {item.start_date}</p>
