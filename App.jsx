@@ -26,7 +26,7 @@ const emptyCustomer = {
 };
 
 export default function App() {
-  const [adminView, setAdminView] = useState('products');
+  
   const [products, setProducts] = useState([]);
   const [photos, setPhotos] = useState({});
   const [selectedImage, setSelectedImage] = useState(null);
