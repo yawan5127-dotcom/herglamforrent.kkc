@@ -22,7 +22,9 @@ const emptyCustomer = {
   phone: '',
   start: '',
   end: '',
-  notes: ''
+  notes: '',
+  deliveryMethod: '',
+  deliveryZone: ''
 };
 
 export default function App() {
@@ -591,6 +593,7 @@ const [adminView, setAdminView] = useState('products');
     );
   }
 
+
 async function submitBooking(e) {
   e.preventDefault();
 
@@ -609,6 +612,34 @@ async function submitBooking(e) {
   if (customer.end < customer.start) {
     setNotice('วันคืนชุดต้องไม่ก่อนวันเริ่มเช่า');
     return;
+  }
+
+  if (!customer.deliveryMethod) {
+    setNotice('กรุณาเลือกวิธีรับชุด');
+    return;
+  }
+
+  const needsZone =
+    customer.deliveryMethod === 'shop_delivery' ||
+    customer.deliveryMethod === 'shop_roundtrip';
+
+  if (needsZone && !customer.deliveryZone) {
+    setNotice('กรุณาเลือกพื้นที่จัดส่ง');
+    return;
+  }
+
+  let deliveryFee = 0;
+
+  if (customer.deliveryMethod === 'shop_delivery') {
+    deliveryFee =
+      customer.deliveryZone === 'หลังมอ' ? 15 :
+      customer.deliveryZone === 'กังสดาล' ? 20 : 0;
+  }
+
+  if (customer.deliveryMethod === 'shop_roundtrip') {
+    deliveryFee =
+      customer.deliveryZone === 'หลังมอ' ? 25 :
+      customer.deliveryZone === 'กังสดาล' ? 35 : 0;
   }
 
   setSaving(true);
@@ -634,15 +665,22 @@ async function submitBooking(e) {
         deposit: Number(booking.deposit || 0),
         status: 'pending',
         payment_status: 'pending',
-        delivery_fee: 0
+        delivery_method: customer.deliveryMethod,
+        delivery_zone: needsZone ? customer.deliveryZone : null,
+        delivery_fee: deliveryFee
       });
 
     if (error) throw error;
 
-    setNotice('ส่งคำขอจองสำเร็จแล้ว กรุณารอร้านตรวจสอบคิวและติดต่อกลับ');
+    setNotice(
+      'ส่งคำขอจองสำเร็จแล้ว ค่าจัดส่ง ' +
+      deliveryFee +
+      ' บาท กรุณารอร้านตรวจสอบคิวและติดต่อกลับ'
+    );
 
     setBooking(null);
     setCustomer(emptyCustomer);
+
   } catch (error) {
     setNotice('ส่งคำขอจองไม่สำเร็จ: ' + error.message);
   } finally {
@@ -1494,6 +1532,67 @@ async function submitBooking(e) {
                 />
               </label>
             </div>
+            
+            <label>
+              วิธีรับชุด
+              <select
+                required
+                value={customer.deliveryMethod}
+                onChange={e =>
+                  setCustomer({
+                    ...customer,
+                    deliveryMethod: e.target.value,
+                    deliveryZone: ''
+                  })
+                }
+              >
+                <option value="">-- เลือกวิธีรับชุด --</option>
+                <option value="pickup">รับเองที่ร้าน (ฟรี)</option>
+                <option value="grab">เรียก Grab เอง (ลูกค้าจ่าย Grab)</option>
+                <option value="shop_delivery">ร้านไปส่ง</option>
+                <option value="shop_roundtrip">ร้านไปส่งและรับคืน</option>
+              </select>
+            </label>
+
+            {(customer.deliveryMethod === 'shop_delivery' ||
+              customer.deliveryMethod === 'shop_roundtrip') && (
+              <label>
+                พื้นที่จัดส่ง
+                <select
+                  required
+                  value={customer.deliveryZone}
+                  onChange={e =>
+                    setCustomer({
+                      ...customer,
+                      deliveryZone: e.target.value
+                    })
+                  }
+                >
+                  <option value="">-- เลือกพื้นที่ --</option>
+                  <option value="หลังมอ">หลังมอ</option>
+                  <option value="กังสดาล">กังสดาล</option>
+                </select>
+              </label>
+            )}
+
+            {customer.deliveryMethod && (
+              <p>
+                ค่าจัดส่ง: {
+                  customer.deliveryMethod === 'pickup' ? 'ฟรี' :
+                  customer.deliveryMethod === 'grab' ? 'ลูกค้าจ่าย Grab เอง' :
+                  customer.deliveryMethod === 'shop_delivery'
+                    ? customer.deliveryZone === 'หลังมอ' ? '15 บาท'
+                    : customer.deliveryZone === 'กังสดาล' ? '20 บาท'
+                    : 'กรุณาเลือกพื้นที่'
+                  : customer.deliveryMethod === 'shop_roundtrip'
+                    ? customer.deliveryZone === 'หลังมอ' ? '25 บาท'
+                    : customer.deliveryZone === 'กังสดาล' ? '35 บาท'
+                    : 'กรุณาเลือกพื้นที่'
+                  : ''
+                }
+              </p>
+            )}
+
 
             <label>
               หมายเหตุ
