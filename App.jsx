@@ -7,7 +7,15 @@ import {
 
 const money = n => `฿${Number(n || 0).toLocaleString('th-TH')}`;
 const BUCKET = 'rental-private';
-
+function nextDay(dateString) {
+  if (!dateString) return '';
+  const [year, month, day] = dateString.split('-').map(Number);
+  const date = new Date(year, month - 1, day + 1);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 const emptyProduct = {
   name: '', description: '', price_per_day: '', deposit: '', size: '', color: ''
 };
@@ -84,8 +92,8 @@ export default function App() {
 
   const [uploadingFor, setUploadingFor] = useState('');
   const [slipFiles, setSlipFiles] = useState({});
-  const [idFiles, setIdFiles] = useState({});
-  const [socialFiles, setSocialFiles] = useState({});
+  const [igFiles, setIgFiles] = useState({});
+const [fbFiles, setFbFiles] = useState({});
   const [totalInputs, setTotalInputs] = useState({});
   const [adminNotes, setAdminNotes] = useState({});
 
