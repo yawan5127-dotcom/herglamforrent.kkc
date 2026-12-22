@@ -372,27 +372,45 @@ const [fbFiles, setFbFiles] = useState({});
     finally { setUploadingFor(''); }
   }
 
-  async function submitIdentity(item) {
-    const idFile = idFiles[item.id];
-    const socialFile = socialFiles[item.id];
-    if (!idFile || !socialFile) return notify('กรุณาแนบรูปบัตรประชาชนและภาพโปรไฟล์ IG/FB ให้ครบ');
-    if (!window.confirm('ยืนยันส่งเอกสารให้ร้านตรวจสอบหรือไม่? แนะนำให้ปิดเลขบัตรประชาชนก่อนส่ง')) return;
-    setUploadingFor(item.id);
-    try {
-      const idPath = await uploadPrivateFile(idFile, item.id, 'identity-card');
-      const socialPath = await uploadPrivateFile(socialFile, item.id, 'social-profile');
-      const { error } = await supabase.rpc('customer_submit_rental_documents', {
-        p_booking_id: item.id, p_id_card_path: idPath, p_social_profile_path: socialPath
-      });
-      if (error) throw error;
-      setIdFiles(prev => ({ ...prev, [item.id]: null }));
-      setSocialFiles(prev => ({ ...prev, [item.id]: null }));
-      notify('ส่งเอกสารแล้ว กรุณารอร้านตรวจสอบ');
-      await loadCustomerData(session.user.id);
-    } catch (e) { notify('ส่งเอกสารไม่สำเร็จ: ' + e.message); }
-    finally { setUploadingFor(''); }
+async function submitIdentity(item) {
+  const idFile = idFiles[item.id];
+  const igFile = igFiles[item.id];
+  const fbFile = fbFiles[item.id];
+
+  if (!idFile || !igFile || !fbFile) {
+    return notify('กรุณาแนบรูปบัตรประชาชน โปรไฟล์ Instagram และ Facebook ให้ครบ');
   }
 
+  if (!window.confirm('ยืนยันส่งเอกสารทั้ง 3 ไฟล์ให้ร้านตรวจสอบหรือไม่? แนะนำให้ปิดเลขบัตรประชาชนก่อนส่ง')) return;
+
+  setUploadingFor(item.id);
+
+  try {
+    const idPath = await uploadPrivateFile(idFile, item.id, 'identity-card');
+    const igPath = await uploadPrivateFile(igFile, item.id, 'instagram-profile');
+    const fbPath = await uploadPrivateFile(fbFile, item.id, 'facebook-profile');
+
+    const { error } = await supabase.rpc('customer_submit_rental_documents_v2', {
+      p_booking_id: item.id,
+      p_id_card_path: idPath,
+      p_ig_profile_path: igPath,
+      p_fb_profile_path: fbPath
+    });
+
+    if (error) throw error;
+
+    setIdFiles(prev => ({ ...prev, [item.id]: null }));
+    setIgFiles(prev => ({ ...prev, [item.id]: null }));
+    setFbFiles(prev => ({ ...prev, [item.id]: null }));
+
+    notify('ส่งเอกสารทั้ง 3 ไฟล์เรียบร้อยแล้ว กรุณารอร้านตรวจสอบ');
+    await loadCustomerData(session.user.id);
+  } catch (e) {
+    notify('ส่งเอกสารไม่สำเร็จ: ' + e.message);
+  } finally {
+    setUploadingFor('');
+  }
+}
   async function markNotificationRead(item) {
     if (!session?.user?.id || !item || item.is_read) return;
     const { error } = await supabase.from('rental_notifications')
@@ -770,7 +788,17 @@ if (
               {item.payment_slip_path && <button className="outline" onClick={() => openPrivateFile(item.payment_slip_path)}><FileCheck size={16} /> เปิดดูสลิป</button>}
               {item.payment_status === 'submitted' && <div className="booking-actions"><button onClick={() => verifyPayment(item, 'verified')}>ตรวจสอบยอดแล้ว</button><button className="outline" onClick={() => verifyPayment(item, 'rejected')}>สลิปไม่ถูกต้อง</button></div>}
               {item.id_card_path && <button className="outline" onClick={() => openPrivateFile(item.id_card_path)}>เปิดดูเอกสารบัตรประชาชน</button>}
-              {item.social_profile_path && <button className="outline" onClick={() => openPrivateFile(item.social_profile_path)}>เปิดดูโปรไฟล์ IG/FB</button>}
+           {item.ig_profile_path && (
+  <button className="outline" onClick={() => openPrivateFile(item.ig_profile_path)}>
+    เปิดดูโปรไฟล์ Instagram
+  </button>
+)}
+
+{item.fb_profile_path && (
+  <button className="outline" onClick={() => openPrivateFile(item.fb_profile_path)}>
+    เปิดดูโปรไฟล์ Facebook
+  </button>
+)}
               {item.verification_status === 'submitted' && <div className="booking-actions"><button onClick={() => verifyDocuments(item, 'verified')}>เอกสารผ่าน</button><button className="outline" onClick={() => verifyDocuments(item, 'rejected')}>เอกสารไม่ผ่าน</button></div>}
               <label>บันทึกถึงลูกค้า / หมายเหตุแอดมิน<textarea value={adminNotes[item.id] ?? item.admin_notes ?? ''} onChange={e => setAdminNotes(prev => ({ ...prev, [item.id]: e.target.value }))} /></label>
             </div>
@@ -815,7 +843,31 @@ if (
                 <p><b>เอกสารยืนยันตัวตนสำหรับลูกค้าใหม่</b></p>
                 <small>แนบรูปบัตรประชาชนโดยปิดเลขบัตรได้ และภาพโปรไฟล์ IG/FB ที่แสดงตัวตนจริง เก็บในพื้นที่ส่วนตัวของร้าน</small>
                 <label>รูปบัตรประชาชน<input type="file" accept="image/*,.pdf" onChange={e => setIdFiles(prev => ({ ...prev, [item.id]: e.target.files?.[0] || null }))} /></label>
-                <label>ภาพโปรไฟล์ IG/FB<input type="file" accept="image/*,.pdf" onChange={e => setSocialFiles(prev => ({ ...prev, [item.id]: e.target.files?.[0] || null }))} /></label>
+           <label>
+  ภาพโปรไฟล์ Instagram
+  <input
+    type="file"
+    accept="image/*,.pdf"
+    onChange={e => setIgFiles(prev => ({
+      ...prev,
+      [item.id]: e.target.files?.[0] || null
+    }))}
+  />
+  <small>{igFiles[item.id]?.name || 'ยังไม่ได้เลือกไฟล์ Instagram'}</small>
+</label>
+
+<label>
+  ภาพโปรไฟล์ Facebook
+  <input
+    type="file"
+    accept="image/*,.pdf"
+    onChange={e => setFbFiles(prev => ({
+      ...prev,
+      [item.id]: e.target.files?.[0] || null
+    }))}
+  />
+  <small>{fbFiles[item.id]?.name || 'ยังไม่ได้เลือกไฟล์ Facebook'}</small>
+</label>
                 <button className="outline" disabled={uploadingFor === item.id} onClick={() => submitIdentity(item)}><Upload size={16} /> {uploadingFor === item.id ? 'กำลังส่ง...' : 'ส่งเอกสารยืนยันตัวตน'}</button>
               </div>}
             </article>) : <p>ยังไม่มีประวัติการจองที่ผูกกับบัญชีนี้ หากจองโดยไม่เข้าสู่ระบบ รายการจะไม่ปรากฏในหน้านี้</p>}
@@ -864,12 +916,57 @@ if (
           <label>ชื่อผู้จอง<input required value={customer.name} onChange={e => setCustomer({ ...customer, name: e.target.value })} /></label>
           <label>เบอร์โทร<input required type="tel" value={customer.phone} onChange={e => setCustomer({ ...customer, phone: e.target.value })} /></label>
           <div className="form-grid">
-            <label>วันเริ่มเช่า<input required type="date" min={new Date().toISOString().slice(0, 10)} value={customer.start} onChange={e => setCustomer({ ...customer, start: e.target.value })} /></label>
-            <label>วันคืนชุด<input required type="date" min={customer.start || new Date().toISOString().slice(0, 10)} value={customer.end} onChange={e => setCustomer({ ...customer, end: e.target.value })} /></label>
+            <label>
+  วันเริ่มเช่า
+  <input
+    required
+    type="date"
+    min={new Date().toLocaleDateString('en-CA')}
+    value={customer.start}
+    onChange={e => {
+      const start = e.target.value;
+      setCustomer(prev => ({
+        ...prev,
+        start,
+        end: nextDay(start)
+      }));
+    }}
+  />
+</label>
+            <label>
+  วันคืนชุด (อัตโนมัติ 24 ชั่วโมง)
+  <input
+    type="date"
+    value={customer.end}
+    disabled
+  />
+</label>
           </div>
           <div className="form-grid">
-            <label>เวลาเริ่มเช่า<input required type="time" value={customer.startTime} onChange={e => setCustomer({ ...customer, startTime: e.target.value })} /></label>
-            <label>เวลาคืนชุด<input required type="time" value={customer.endTime} onChange={e => setCustomer({ ...customer, endTime: e.target.value })} /></label>
+            <label>
+  เวลาเริ่มเช่า
+  <input
+    required
+    type="time"
+    value={customer.startTime}
+    onChange={e => {
+      const time = e.target.value;
+      setCustomer(prev => ({
+        ...prev,
+        startTime: time,
+        endTime: time
+      }));
+    }}
+  />
+</label>
+         <label>
+  เวลาคืนชุด (ตรงกับเวลาเริ่มเช่า)
+  <input
+    type="time"
+    value={customer.endTime}
+    disabled
+  />
+</label>
           </div>
           <label>วิธีรับชุด<select required value={customer.deliveryMethod} onChange={e => setCustomer({ ...customer, deliveryMethod: e.target.value, deliveryZone: '' })}>
             <option value="">-- เลือกวิธีรับชุด --</option>
