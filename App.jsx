@@ -448,13 +448,51 @@ async function customerSignIn(e) {
       setNotice(`ลบไม่สำเร็จ: ${error.message}`);
     }
   }
+async function submitBooking(e) {
+  e.preventDefault();
 
-  async function submitBooking(e) {
-    e.preventDefault();
-    setNotice(
-      'ระบบจองกำลังเตรียมเชื่อมต่ออย่างปลอดภัย กรุณาติดต่อร้านเพื่อจองชั่วคราว'
-    );
+  if (!supabase || !booking) return;
+
+  if (customer.end < customer.start) {
+    setNotice('วันคืนชุดต้องไม่ก่อนวันเริ่มเช่า');
+    return;
   }
+
+  setSaving(true);
+
+  try {
+    const { error } = await supabase
+      .from('rental_bookings')
+      .insert({
+        product_id: String(booking.id),
+        product_name: booking.name,
+        customer_name: customer.name,
+        phone: customer.phone,
+        start_date: customer.start,
+        end_date: customer.end,
+        notes: customer.notes,
+        price_per_day: booking.price_per_day,
+        deposit: booking.deposit
+      });
+
+    if (error) throw error;
+
+    setNotice('ส่งคำขอจองสำเร็จแล้ว ร้านจะติดต่อกลับเพื่อยืนยัน');
+    setBooking(null);
+    setCustomer({
+      name: '',
+      phone: '',
+      start: '',
+      end: '',
+      notes: ''
+    });
+
+  } catch (error) {
+    setNotice('ส่งคำขอจองไม่สำเร็จ: ' + error.message);
+  } finally {
+    setSaving(false);
+  }
+}
 
   if (!supabase) {
     return (
