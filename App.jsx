@@ -59,6 +59,8 @@ export default function App() {
   const [customerRewards, setCustomerRewards] = useState(null);
   const [customerBookings, setCustomerBookings] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const unreadNotifications = notifications.filter(n => !n.is_read).length;
   const [loadingCustomerProfile, setLoadingCustomerProfile] = useState(false);
 
   const [notice, setNotice] = useState('');
@@ -120,7 +122,31 @@ export default function App() {
       const yes = data?.role === 'admin';
       setAdmin(yes);
       return yes;
-    } catch (e) { setAdmin(false); notify('ตรวจสอบสิทธิ์ไม่สำเร็จ: ' + e.message); return false; }
+    } catch (e) {
+      setAdmin(false);
+      notify('ตรวจสอบสิทธิ์ไม่สำเร็จ: ' + e.message);
+      return false;
+    }
+  }
+
+  async function loadNotifications(userId) {
+    if (!supabase || !userId) {
+      setNotifications([]);
+      return;
+    }
+
+    const { data, error } = await supabase.from('rental_notifications')
+      .select('*')
+      .eq('customer_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(30);
+
+    if (error) {
+      console.warn('โหลดการแจ้งเตือนไม่สำเร็จ:', error.message);
+      return;
+    }
+
+    setNotifications(data || []);
   }
 
   async function loadCustomerData(userId) {
@@ -141,11 +167,13 @@ export default function App() {
       setNotifications(noticeResult.error ? [] : (noticeResult.data || []));
       if (bookingResult.error) console.warn('Booking history:', bookingResult.error.message);
       if (noticeResult.error) console.warn('Notifications:', noticeResult.error.message);
-    } catch (e) { notify('โหลดข้อมูลสมาชิกไม่สำเร็จ: ' + e.message); }
-    finally { setLoadingCustomerProfile(false); }
+    } catch (e) {
+      notify('โหลดข้อมูลสมาชิกไม่สำเร็จ: ' + e.message);
+    } finally {
+      setLoadingCustomerProfile(false);
+    }
   }
-
-  useEffect(() => {
+    useEffect(() => {
     if (!supabase) { setLoading(false); return; }
     let active = true;
     loadProducts();
@@ -181,6 +209,26 @@ export default function App() {
     if (session && admin) loadRentalBookings();
     else setRentalBookings([]);
   }, [session, admin]);
+
+  // โหลดแจ้งเตือนและรับข้อมูลใหม่แบบ Realtime
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!supabase || !userId) {
+      setNotifications([]);
+      setShowNotifications(false);
+      return;
+    }
+
+    loadNotifications(userId);
+    const channel = supabase.channel(`rental-notifications-${userId}`)
+      .on('postgres_changes', {
+        event: '*', schema: 'public', table: 'rental_notifications',
+        filter: `customer_id=eq.${userId}`
+      }, () => loadNotifications(userId))
+      .subscribe();
+
+    return () => { supabase.removeChannel(channel); };
+  }, [session?.user?.id]);
 
   async function signIn(e) {
     e.preventDefault();
@@ -228,7 +276,8 @@ export default function App() {
     if (error) return notify(error.message);
     notify('ออกจากระบบแล้ว');
   }
-        async function loadRentalBookings() {
+
+  async function loadRentalBookings() {
     if (!supabase || !session || !admin) return;
     setLoadingBookings(true);
     try {
@@ -251,8 +300,112 @@ export default function App() {
     await loadRentalBookings();
   }
 
+  async function saveBookingTotal(item) {
+    const amount = Number(totalInputs[item.id]);
+    if (!Number.isFinite(amount) || amount < 0) return notify('กรุณากรอกยอดชำระที่ถูกต้อง');
+    const { error } = await supabase.from('rental_bookings')
+      .update({ total_amount: amount }).eq('id', item.id);
+    if (error) return notify('บันทึกยอดไม่สำเร็จ: ' + error.message);
+    notify('บันทึกยอดชำระแล้ว');
+    await loadRentalBookings();
+  }
+
+  async function verifyPayment(item, value) {
+    const { error } = await supabase.from('rental_bookings')
+      .update({ payment_status: value, admin_notes: adminNotes[item.id] || item.admin_notes || '' })
+      .eq('id', item.id);
+    if (error) return notify('อัปเดตสถานะชำระเงินไม่สำเร็จ: ' + error.message);
+    notify(value === 'verified' ? 'บันทึกว่าตรวจสอบยอดแล้ว' : 'ทำเครื่องหมายว่าสลิปไม่ถูกต้องแล้ว');
+    await loadRentalBookings();
+  }
+
+  async function verifyDocuments(item, value) {
+    const { error } = await supabase.from('rental_bookings')
+      .update({ verification_status: value, admin_notes: adminNotes[item.id] || item.admin_notes || '' })
+      .eq('id', item.id);
+    if (error) return notify('อัปเดตเอกสารไม่สำเร็จ: ' + error.message);
+    notify('อัปเดตสถานะเอกสารแล้ว');
+    await loadRentalBookings();
+  }
+
+  async function openPrivateFile(path) {
+    if (!path) return notify('ยังไม่มีไฟล์แนบ');
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 300);
+    if (error) return notify('เปิดไฟล์ไม่สำเร็จ: ' + error.message);
+    window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+  }
+
+  async function uploadPrivateFile(file, bookingId, kind) {
+    if (!session?.user || !file) throw new Error('กรุณาเลือกไฟล์ก่อน');
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    if (!allowed.includes(file.type)) throw new Error('รองรับไฟล์ JPG, PNG, WEBP หรือ PDF');
+    if (file.size > 10 * 1024 * 1024) throw new Error('ไฟล์ต้องมีขนาดไม่เกิน 10 MB');
+    const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+    const path = `${session.user.id}/${bookingId}/${kind}-${crypto.randomUUID()}.${ext}`;
+    const { error } = await supabase.storage.from(BUCKET).upload(path, file, { upsert: false });
+    if (error) throw error;
+    return path;
+  }
+    async function submitSlip(item) {
+    const file = slipFiles[item.id];
+    if (!file) return notify('กรุณาเลือกรูปสลิปก่อน');
+    if (item.status !== 'confirmed') return notify('ส่งสลิปได้หลังร้านอนุมัติคำขอแล้วเท่านั้น');
+    setUploadingFor(item.id);
+    try {
+      const path = await uploadPrivateFile(file, item.id, 'payment-slip');
+      const { error } = await supabase.rpc('customer_submit_rental_payment_slip', {
+        p_booking_id: item.id, p_payment_slip_path: path
+      });
+      if (error) throw error;
+      setSlipFiles(prev => ({ ...prev, [item.id]: null }));
+      notify('ส่งสลิปแล้ว กรุณารอร้านตรวจสอบยอดเงินจริง');
+      await loadCustomerData(session.user.id);
+    } catch (e) { notify('ส่งสลิปไม่สำเร็จ: ' + e.message); }
+    finally { setUploadingFor(''); }
+  }
+
+  async function submitIdentity(item) {
+    const idFile = idFiles[item.id];
+    const socialFile = socialFiles[item.id];
+    if (!idFile || !socialFile) return notify('กรุณาแนบรูปบัตรประชาชนและภาพโปรไฟล์ IG/FB ให้ครบ');
+    if (!window.confirm('ยืนยันส่งเอกสารให้ร้านตรวจสอบหรือไม่? แนะนำให้ปิดเลขบัตรประชาชนก่อนส่ง')) return;
+    setUploadingFor(item.id);
+    try {
+      const idPath = await uploadPrivateFile(idFile, item.id, 'identity-card');
+      const socialPath = await uploadPrivateFile(socialFile, item.id, 'social-profile');
+      const { error } = await supabase.rpc('customer_submit_rental_documents', {
+        p_booking_id: item.id, p_id_card_path: idPath, p_social_profile_path: socialPath
+      });
+      if (error) throw error;
+      setIdFiles(prev => ({ ...prev, [item.id]: null }));
+      setSocialFiles(prev => ({ ...prev, [item.id]: null }));
+      notify('ส่งเอกสารแล้ว กรุณารอร้านตรวจสอบ');
+      await loadCustomerData(session.user.id);
+    } catch (e) { notify('ส่งเอกสารไม่สำเร็จ: ' + e.message); }
+    finally { setUploadingFor(''); }
+  }
+
+  async function markNotificationRead(item) {
+    if (!session?.user?.id || !item || item.is_read) return;
+    const { error } = await supabase.from('rental_notifications')
+      .update({ is_read: true }).eq('id', item.id)
+      .eq('customer_id', session.user.id);
+    if (error) return notify('ทำเครื่องหมายว่าอ่านแล้วไม่สำเร็จ: ' + error.message);
+    setNotifications(prev => prev.map(n => n.id === item.id ? { ...n, is_read: true } : n));
+  }
+
+  async function markAllNotificationsRead() {
+    if (!session?.user?.id || unreadNotifications === 0) return;
+    const { error } = await supabase.from('rental_notifications')
+      .update({ is_read: true }).eq('customer_id', session.user.id).eq('is_read', false);
+    if (error) return notify('อ่านแจ้งเตือนทั้งหมดไม่สำเร็จ: ' + error.message);
+    setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
+  }
+
   function resetForm() {
-    setNewProduct(emptyProduct); setFiles([]); setEditingId(null);
+    setNewProduct(emptyProduct);
+    setFiles([]);
+    setEditingId(null);
   }
 
   function startEdit(p) {
@@ -271,13 +424,11 @@ export default function App() {
       const file = selectedFiles[i];
       const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
       const path = `${productId}/${crypto.randomUUID()}.${ext}`;
-      const { error: uploadError } = await supabase.storage.from('product-images')
-        .upload(path, file, { upsert: false });
+      const { error: uploadError } = await supabase.storage.from('product-images').upload(path, file, { upsert: false });
       if (uploadError) throw new Error(`รูปที่ ${i + 1}: ${uploadError.message}`);
       const { data: pub } = supabase.storage.from('product-images').getPublicUrl(path);
       const { error: rowError } = await supabase.from('product_images').insert({
-        product_id: productId, image_url: pub.publicUrl,
-        storage_path: path, sort_order: i
+        product_id: productId, image_url: pub.publicUrl, storage_path: path, sort_order: i
       });
       if (rowError) {
         await supabase.storage.from('product-images').remove([path]);
@@ -289,7 +440,8 @@ export default function App() {
   async function saveProduct(e) {
     e.preventDefault();
     if (!supabase || !admin || saving) return;
-    setSaving(true); setNotice('');
+    setSaving(true);
+    setNotice('');
     try {
       let productId = editingId;
       const payload = {
@@ -308,201 +460,178 @@ export default function App() {
       }
       if (files.length) await uploadPhotos(productId, files);
       const wasEditing = Boolean(editingId);
-      resetForm(); await loadProducts();
+      resetForm();
+      await loadProducts();
       notify(wasEditing ? 'แก้ไขสินค้าเรียบร้อยแล้ว' : 'เพิ่มชุดเรียบร้อยแล้ว');
-    } catch (e) { notify('บันทึกสินค้าไม่สำเร็จ: ' + e.message); }
-    finally { setSaving(false); }
+    } catch (e) {
+      notify('บันทึกสินค้าไม่สำเร็จ: ' + e.message);
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function deleteProduct(p) {
     if (!admin || !window.confirm(`ต้องการลบชุด "${p.name}" ใช่ไหม?`)) return;
     try {
-      const { data: pics, error: readError } = await supabase.from('product_images')
+      const { data: pics, error } = await supabase.from('product_images')
         .select('storage_path').eq('product_id', p.id);
-      if (readError) throw readError;
+      if (error) throw error;
       const paths = (pics || []).map(x => x.storage_path).filter(Boolean);
       if (paths.length) {
-        const { error } = await supabase.storage.from('product-images').remove(paths);
-        if (error) throw error;
+        const { error: storageError } = await supabase.storage.from('product-images').remove(paths);
+        if (storageError) throw storageError;
       }
-      const { error } = await supabase.from('products').delete().eq('id', p.id);
-      if (error) throw error;
+      const { error: deleteError } = await supabase.from('products').delete().eq('id', p.id);
+      if (deleteError) throw deleteError;
       if (editingId === p.id) resetForm();
-      await loadProducts(); notify('ลบสินค้าเรียบร้อยแล้ว');
-    } catch (e) { notify('ลบสินค้าไม่สำเร็จ: ' + e.message); }
+      await loadProducts();
+      notify('ลบสินค้าเรียบร้อยแล้ว');
+    } catch (e) {
+      notify('ลบสินค้าไม่สำเร็จ: ' + e.message);
+    }
   }
-
-  async function uploadPrivateFile(file, userId, bookingId, kind) {
-    if (!file) return null;
-    const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
-    const path = `${userId}/${bookingId}/${kind}-${crypto.randomUUID()}.${ext}`;
-    const { error } = await supabase.storage.from(BUCKET).upload(path, file, {
-      upsert: false, contentType: file.type || 'application/octet-stream'
-    });
-    if (error) throw error;
-    return path;
-  }
-
-  async function submitBooking(e) {
+    async function submitBooking(e) {
     e.preventDefault();
     if (!supabase || !booking || saving) return;
     if (!customer.name.trim() || !customer.phone.trim()) return notify('กรุณากรอกชื่อและเบอร์โทรศัพท์');
     if (!customer.start || !customer.end) return notify('กรุณาเลือกวันเริ่มเช่าและวันคืนชุด');
     if (customer.end < customer.start) return notify('วันคืนชุดต้องไม่ก่อนวันเริ่มเช่า');
-    if (customer.start === customer.end && customer.endTime <= customer.startTime) {
-      return notify('เวลาคืนชุดต้องอยู่หลังเวลาเริ่มเช่า');
-    }
-    if (!customer.startTime || !customer.endTime) return notify('กรุณาเลือกเวลาเริ่มและคืนชุด');
+    if (!customer.startTime || !customer.endTime) return notify('กรุณาเลือกเวลาเริ่มเช่าและเวลาคืนชุด');
+    if (customer.start === customer.end && customer.endTime <= customer.startTime) return notify('เวลาคืนชุดต้องอยู่หลังเวลาเริ่มเช่า');
     if (!customer.deliveryMethod) return notify('กรุณาเลือกวิธีรับชุด');
+
     const needsZone = ['shop_delivery', 'shop_roundtrip'].includes(customer.deliveryMethod);
     if (needsZone && !customer.deliveryZone) return notify('กรุณาเลือกพื้นที่จัดส่ง');
 
-    const deliveryFee = customer.deliveryMethod === 'shop_delivery'
-      ? (customer.deliveryZone === 'หลังมอ' ? 15 : customer.deliveryZone === 'กังสดาล' ? 20 : 0)
-      : customer.deliveryMethod === 'shop_roundtrip'
-        ? (customer.deliveryZone === 'หลังมอ' ? 25 : customer.deliveryZone === 'กังสดาล' ? 35 : 0)
-        : 0;
+    let deliveryFee = 0;
+    if (customer.deliveryMethod === 'shop_delivery') {
+      deliveryFee = customer.deliveryZone === 'หลังมอ' ? 15 : customer.deliveryZone === 'กังสดาล' ? 20 : 0;
+    }
+    if (customer.deliveryMethod === 'shop_roundtrip') {
+      deliveryFee = customer.deliveryZone === 'หลังมอ' ? 25 : customer.deliveryZone === 'กังสดาล' ? 35 : 0;
+    }
 
     setSaving(true);
     try {
-      const { data: { session: current }, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) throw sessionError;
+      const { data: authData, error: authError } = await supabase.auth.getSession();
+      if (authError) throw authError;
+      const user = authData.session?.user || null;
+
       const { error } = await supabase.from('rental_bookings').insert({
-        customer_id: current?.user?.id || null,
-        product_id: String(booking.id), product_name: booking.name,
-        customer_name: customer.name.trim(), phone: customer.phone.trim(),
-        start_date: customer.start, end_date: customer.end,
-        start_time: customer.startTime, end_time: customer.endTime,
-        notes: customer.notes || '', price_per_day: Number(booking.price_per_day || 0),
-        deposit: Number(booking.deposit || 0), status: 'pending',
-        payment_status: 'pending', delivery_method: customer.deliveryMethod,
+        customer_id: user?.id || null,
+        product_id: String(booking.id),
+        product_name: booking.name,
+        customer_name: customer.name.trim(),
+        phone: customer.phone.trim(),
+        start_date: customer.start,
+        end_date: customer.end,
+        start_time: customer.startTime,
+        end_time: customer.endTime,
+        notes: customer.notes || '',
+        price_per_day: Number(booking.price_per_day || 0),
+        deposit: Number(booking.deposit || 0),
+        status: 'pending',
+        payment_status: 'pending',
+        verification_status: user ? 'pending' : 'not_required',
+        delivery_method: customer.deliveryMethod,
         delivery_zone: needsZone ? customer.deliveryZone : null,
         delivery_fee: deliveryFee
       });
+
       if (error) throw error;
-      notify('ส่งคำขอจองสำเร็จ ค่าจัดส่ง ' + deliveryFee + ' บาท กรุณารอร้านตรวจสอบคิว');
-      setBooking(null); setCustomer(emptyCustomer);
-    } catch (e) { notify('ส่งคำขอจองไม่สำเร็จ: ' + e.message); }
-    finally { setSaving(false); }
+
+      setBooking(null);
+      setCustomer(emptyCustomer);
+      notify('ส่งคำขอจองแล้ว ค่าจัดส่ง ' + deliveryFee + ' บาท กรุณารอร้านตรวจสอบคิว');
+      if (user) await loadCustomerData(user.id);
+    } catch (e) {
+      notify('ส่งคำขอจองไม่สำเร็จ: ' + e.message);
+    } finally {
+      setSaving(false);
+    }
   }
 
-  async function saveBookingTotal(item) {
-    const amount = Number(totalInputs[item.id]);
-    if (!Number.isFinite(amount) || amount < 0) return notify('กรุณากรอกยอดรวมให้ถูกต้อง');
-    const { error } = await supabase.from('rental_bookings')
-      .update({ total_amount: amount }).eq('id', item.id);
-    if (error) return notify('บันทึกยอดไม่สำเร็จ: ' + error.message);
-    notify('บันทึกยอดรวมแล้ว');
-    await loadRentalBookings();
-  }
+  if (!supabase) return (
+    <main className="setup">
+      <div className="setup-card">
+        <div className="brand-mark">♡</div>
+        <h1>Herglamforrent.kkc</h1>
+        <p>เว็บไซต์เช่าชุดโทนชมพูหวานละมุน</p>
+        <h2>ตั้งค่าการเชื่อมต่อก่อนใช้งาน</h2>
+        <p>กรุณาตรวจสอบ Environment Variables ของ Vercel</p>
+      </div>
+    </main>
+  );
 
-  async function adminVerify(item, field, value) {
-    const allowed = field === 'payment_status'
-      ? ['verified', 'rejected']
-      : ['verified', 'rejected'];
-    if (!allowed.includes(value)) return;
-    const payload = { [field]: value };
-    if (field === 'admin_notes') payload.admin_notes = adminNotes[item.id] || '';
-    const { error } = await supabase.from('rental_bookings')
-      .update(payload).eq('id', item.id);
-    if (error) return notify('บันทึกผลตรวจสอบไม่สำเร็จ: ' + error.message);
-    notify('บันทึกผลตรวจสอบแล้ว');
-    await loadRentalBookings();
-  }
-
-  async function customerUploadFiles(item) {
-    if (!session?.user || uploadingFor) return;
-    const slip = slipFiles[item.id];
-    const idCard = idFiles[item.id];
-    const social = socialFiles[item.id];
-    if (!slip && !idCard && !social) return notify('กรุณาเลือกไฟล์ที่ต้องการส่งก่อน');
-    setUploadingFor(item.id);
-    try {
-      const uid = session.user.id;
-      const uploaded = {};
-      if (slip) uploaded.payment_slip_path = await uploadPrivateFile(slip, uid, item.id, 'slip');
-      if (idCard) uploaded.id_card_path = await uploadPrivateFile(idCard, uid, item.id, 'id-card');
-      if (social) uploaded.social_profile_path = await uploadPrivateFile(social, uid, item.id, 'social');
-      const rpcName = uploaded.payment_slip_path ? 'customer_submit_rental_payment_slip' : 'customer_submit_rental_documents';
-      const rpcArgs = uploaded.payment_slip_path
-        ? { p_booking_id: item.id, p_payment_slip_path: uploaded.payment_slip_path }
-        : {
-            p_booking_id: item.id,
-            p_id_card_path: uploaded.id_card_path || null,
-            p_social_profile_path: uploaded.social_profile_path || null
-          };
-      const { error } = await supabase.rpc(rpcName, rpcArgs);
-      if (error) throw error;
-      notify('ส่งไฟล์ให้ร้านเรียบร้อยแล้ว');
-      setSlipFiles(s => ({ ...s, [item.id]: null }));
-      setIdFiles(s => ({ ...s, [item.id]: null }));
-      setSocialFiles(s => ({ ...s, [item.id]: null }));
-      await loadCustomerData(uid);
-    } catch (e) { notify('ส่งไฟล์ไม่สำเร็จ: ' + e.message); }
-    finally { setUploadingFor(''); }
-  }
-
-  async function signedFileUrl(path) {
-    if (!path) return null;
-    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 300);
-    if (error) { notify('เปิดไฟล์ไม่สำเร็จ: ' + error.message); return null; }
-    return data.signedUrl;
-  }
-
-  async function openPrivateFile(path) {
-    const url = await signedFileUrl(path);
-    if (url) window.open(url, '_blank', 'noopener,noreferrer');
-  }
-
-  if (!supabase) {
-    return <main className="setup"><div className="setup-card">
-      <div className="brand-mark">♡</div><h1>Herglamforrent.kkc</h1>
-      <p>เว็บไซต์เช่าชุดโทนชมพูหวานละมุน</p>
-      <h2>ตั้งค่าการเชื่อมต่อก่อนใช้งาน</h2>
-      <p>กรุณาตรวจสอบ Environment Variables ของ Vercel</p>
-    </div></main>;
-  }
-
-  if (resetMode) {
-    return <main className="setup"><form className="setup-card" onSubmit={updatePassword}>
-      <div className="brand-mark">♡</div><h1>ตั้งรหัสผ่านใหม่</h1>
-      <label>รหัสผ่านใหม่<input type="password" minLength={8} required value={newPassword} onChange={e => setNewPassword(e.target.value)} /></label>
-      <label>ยืนยันรหัสผ่านใหม่<input type="password" minLength={8} required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /></label>
-      <button className="primary" type="submit">บันทึกรหัสผ่านใหม่</button>
-      {notice && <p>{notice}</p>}
-    </form></main>;
-  }
+  if (resetMode) return (
+    <main className="setup">
+      <form className="setup-card" onSubmit={updatePassword}>
+        <div className="brand-mark">♡</div>
+        <h1>ตั้งรหัสผ่านใหม่</h1>
+        <label>รหัสผ่านใหม่
+          <input type="password" minLength={8} required value={newPassword} onChange={e => setNewPassword(e.target.value)} />
+        </label>
+        <label>ยืนยันรหัสผ่านใหม่
+          <input type="password" minLength={8} required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />
+        </label>
+        <button className="primary" type="submit">บันทึกรหัสผ่านใหม่</button>
+        {notice && <p>{notice}</p>}
+      </form>
+    </main>
+  );
 
   return (
     <div>
       <header className="topbar">
-        <a className="brand" href="#"><span className="brand-mark">♡</span><span>Herglamforrent<span className="brand-small">.kkc</span></span></a>
-        <nav><a href="#collection">ชุดเช่าทั้งหมด</a><a href="#how">วิธีเช่า</a><a href="#contact">ติดต่อร้าน</a></nav>
+        <a className="brand" href="#">
+          <span className="brand-mark">♡</span>
+          <span>Herglamforrent<span className="brand-small">.kkc</span></span>
+        </a>
+        <nav>
+          <a href="#collection">ชุดเช่าทั้งหมด</a>
+          <a href="#how">วิธีเช่า</a>
+          <a href="#contact">ติดต่อร้าน</a>
+        </nav>
         <div className="head-actions">
-          {session && admin && <button onClick={() => { setAdminView('products'); setMenuOpen(false); document.getElementById('admin')?.scrollIntoView({ behavior: 'smooth' }); }}>จัดการร้าน</button>}
+          {session && <div style={{ position: 'relative' }}>
+            <button className="icon-btn" onClick={() => setShowNotifications(v => !v)} aria-label="การแจ้งเตือน" style={{ position: 'relative' }}>
+              <Bell size={19} />
+              {unreadNotifications > 0 && <span style={{ position: 'absolute', top: -5, right: -5, minWidth: 18, height: 18, padding: '0 4px', borderRadius: 99, background: '#d94875', color: '#fff', fontSize: 11, display: 'grid', placeItems: 'center' }}>{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}
+            </button>
+            {showNotifications && <div style={{ position: 'absolute', top: 'calc(100% + 10px)', right: 0, width: 'min( min(88vw, 340px), 340px)', maxHeight: 420, overflowY: 'auto', zIndex: 1000, background: '#fff', border: '1px solid #eadde2', borderRadius: 12, boxShadow: '0 8px 28px rgba(0,0,0,.14)', padding: 12, color: '#3d3035' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <strong>การแจ้งเตือน</strong>
+                <button type="button" className="text-btn" onClick={markAllNotificationsRead} disabled={!unreadNotifications}>อ่านทั้งหมด</button>
+              </div>
+              {!notifications.length ? <p style={{ margin: '14px 0 6px' }}>ยังไม่มีการแจ้งเตือน</p> : notifications.map(n => (
+                <button type="button" key={n.id} onClick={() => { markNotificationRead(n); }} style={{ display: 'block', width: '100%', textAlign: 'left', border: 0, borderBottom: '1px solid #f0e7eb', padding: '10px 4px', background: n.is_read ? '#fff' : '#fff5f8', color: 'inherit', cursor: 'pointer' }}>
+                  <span style={{ display: 'block', fontWeight: n.is_read ? 400 : 700 }}>{n.title || 'แจ้งเตือนจากร้าน'}</span>
+                  <span style={{ display: 'block', fontSize: 13 }}>{n.message}</span>
+                  <span style={{ display: 'block', fontSize: 11, opacity: .65, marginTop: 4 }}>{n.created_at ? new Date(n.created_at).toLocaleString('th-TH') : ''}{!n.is_read ? ' · ยังไม่อ่าน' : ''}</span>
+                </button>
+              ))}
+            </div>}
+          </div>}
+          {session && admin && <button onClick={() => { setAdminView('products'); document.getElementById('admin')?.scrollIntoView({ behavior: 'smooth' }); }}>จัดการร้าน</button>}
           <button className="icon-btn" onClick={() => setMenuOpen(!menuOpen)} aria-label="เมนู">{menuOpen ? <X /> : <Menu />}</button>
         </div>
       </header>
-            {menuOpen && <div className="mobile-menu">
+
+      {menuOpen && <div className="mobile-menu">
         <a href="#collection" onClick={() => setMenuOpen(false)}>ชุดเช่าทั้งหมด</a>
         <a href="#how" onClick={() => setMenuOpen(false)}>วิธีเช่า</a>
         <a href="#contact" onClick={() => setMenuOpen(false)}>ติดต่อร้าน</a>
-        {session && admin && <>
+        {session && admin ? <>
           <div className="menu-divider" />
           <p className="menu-title">จัดการร้าน</p>
-          <button className="outline" onClick={() => { setAdminView('products'); setMenuOpen(false); document.getElementById('admin')?.scrollIntoView({ behavior: 'smooth' }); }}>
-            <Pencil size={16} /> จัดการสินค้า
-          </button>
-          <button className="outline" onClick={() => { setAdminView('bookings'); setMenuOpen(false); document.getElementById('admin-bookings')?.scrollIntoView({ behavior: 'smooth' }); }}>
-            <CalendarDays size={16} /> รายการจอง ({rentalBookings.length})
-          </button>
+          <button className="outline" onClick={() => { setAdminView('products'); setMenuOpen(false); }}>จัดการสินค้า</button>
+          <button className="outline" onClick={() => { setAdminView('bookings'); setMenuOpen(false); }}>รายการจอง ({rentalBookings.length})</button>
           <button className="outline" onClick={signOut}><LogOut size={16} /> ออกจากระบบ</button>
-        </>}
-        {!admin && <>
+        </> : <>
           <button className="outline" onClick={() => { setShowLogin(true); setMenuOpen(false); }}><LogIn size={16} /> เข้าสู่ระบบเจ้าของร้าน</button>
-          <button className="outline" onClick={() => { setShowCustomerLogin(true); setCustomerMode('login'); setMenuOpen(false); }}><LogIn size={16} /> เข้าสู่ระบบลูกค้า / สมัครสมาชิก</button>
+          {!session && <button className="outline" onClick={() => { setShowCustomerLogin(true); setCustomerMode('login'); setMenuOpen(false); }}><LogIn size={16} /> เข้าสู่ระบบลูกค้า / สมัครสมาชิก</button>}
+          {session && !admin && <button className="outline" onClick={() => { setMenuOpen(false); document.getElementById('customer-profile')?.scrollIntoView({ behavior: 'smooth' }); }}>โปรไฟล์สมาชิก</button>}
         </>}
-        {session && !admin && <button className="outline" onClick={() => { setMenuOpen(false); document.getElementById('customer-profile')?.scrollIntoView({ behavior: 'smooth' }); }}>โปรไฟล์สมาชิก</button>}
       </div>}
 
       <section className="hero">
@@ -526,7 +655,7 @@ export default function App() {
         <div className="steps">
           <div><b>01</b><h3>เลือกชุดที่ชอบ</h3><p>เลือกดูแบบและรายละเอียดชุดที่ถูกใจ</p></div>
           <div><b>02</b><h3>แจ้งวันใช้งาน</h3><p>กรอกข้อมูลติดต่อและวันที่ต้องการเช่า</p></div>
-          <div><b>03</b><h3>รอยืนยันจากร้าน</h3><p>ร้านตรวจสอบคิวและสรุปยอดก่อนชำระเงิน</p></div>
+          <div><b>03</b><h3>รอยืนยันจากร้าน</h3><p>ร้านตรวจสอบคิวและแจ้งยอดชำระ</p></div>
         </div>
       </section>
 
@@ -535,37 +664,33 @@ export default function App() {
           <div><span className="eyebrow">THE COLLECTION</span><h2>ชุดสวยรอให้คุณเลือก</h2><p>ค้นพบลุคที่ใช่สำหรับวันพิเศษ</p></div>
           <span className="count">{products.length} STYLES</span>
         </div>
-        {loading ? <p className="empty">กำลังโหลดชุดสวย ๆ ...</p> : products.length ? (
-          <div className="product-grid">
-            {products.map(p => {
-              const images = [...(photos[p.id] || []), ...(p.image_url ? [p.image_url] : [])].filter(Boolean);
-              return <article className="product-card" key={p.id}>
-                <div className="product-photo">
-                  {images.length ? <img src={images[0]} alt={p.name} loading="lazy" onClick={() => setSelectedImage(images[0])} style={{ cursor: 'zoom-in' }} /> :
-                    <div className="photo-placeholder">♡<small>รูปชุดของคุณ</small></div>}
-                  <span className="photo-count">{images.length} รูป</span>
+        {loading ? <p className="empty">กำลังโหลดชุดสวย ๆ ...</p> : products.length ? <div className="product-grid">
+          {products.map(p => {
+            const images = [...(photos[p.id] || []), ...(p.image_url ? [p.image_url] : [])].filter(Boolean);
+            return <article className="product-card" key={p.id}>
+              <div className="product-photo">
+                {images.length ? <img src={images[0]} alt={p.name} loading="lazy" onClick={() => setSelectedImage(images[0])} style={{ cursor: 'zoom-in' }} /> : <div className="photo-placeholder">♡<small>รูปชุดของคุณ</small></div>}
+                <span className="photo-count">{images.length} รูป</span>
+              </div>
+              <div className="product-info">
+                <h3>{p.name}</h3><p>{p.description}</p>
+                <div className="product-meta">{p.size && <span>ไซซ์ {p.size}</span>}{p.color && <span>{p.color}</span>}</div>
+                <div className="price-row">
+                  <strong>{money(p.price_per_day)}<small> / วัน</small></strong>
+                  <button className="primary mini" onClick={() => { setBooking(p); setCustomer(emptyCustomer); }}>จองชุดนี้</button>
                 </div>
-                <div className="product-info">
-                  <h3>{p.name}</h3><p>{p.description}</p>
-                  <div className="product-meta">{p.size && <span>ไซซ์ {p.size}</span>}{p.color && <span>{p.color}</span>}</div>
-                  <div className="price-row">
-                    <strong>{money(p.price_per_day)}<small> / วัน</small></strong>
-                    <button className="primary mini" onClick={() => { setBooking(p); setCustomer(emptyCustomer); }}>จองชุดนี้</button>
-                  </div>
-                  {images.length > 1 && <div className="thumbs">{images.slice(1).map((u, i) =>
-                    <img src={u} key={i} alt={`${p.name} รูปที่ ${i + 2}`} onClick={() => setSelectedImage(u)} style={{ cursor: 'zoom-in' }} />
-                  )}</div>}
-                </div>
-              </article>;
-            })}
-          </div>
-        ) : <div className="empty"><span>♡</span><h3>กำลังเตรียมคอลเลกชันชุดสวย</h3><p>เจ้าของร้านจะเพิ่มรูปและรายละเอียดชุดเร็ว ๆ นี้</p></div>}
+                {images.length > 1 && <div className="thumbs">{images.slice(1).map((u, i) => <img src={u} key={i} alt={`${p.name} รูปที่ ${i + 2}`} onClick={() => setSelectedImage(u)} style={{ cursor: 'zoom-in' }} />)}</div>}
+              </div>
+            </article>;
+          })}
+        </div> : <div className="empty"><span>♡</span><h3>กำลังเตรียมคอลเลกชันชุดสวย</h3><p>เจ้าของร้านจะเพิ่มรูปและรายละเอียดชุดเร็ว ๆ นี้</p></div>}
       </section>
 
       <section className="contact" id="contact">
-        <span className="eyebrow">LET'S TALK</span><h2>มีชุดในฝันอยู่ไหม?</h2>
+        <span className="eyebrow">LET'S TALK</span>
+        <h2>มีชุดในฝันอยู่ไหม?</h2>
         <p>ติดต่อร้านเพื่อสอบถามรายละเอียดและวันว่างของชุดได้เลย</p>
-        <a href="https://www.instagram.com/herglamforrent.kkc/" target="_blank" rel="noreferrer">Instagram: herglamforrent.kkc</a>
+        <p>Instagram: herglamforrent.kkc</p>
       </section>
 
       {session && admin && adminView === 'products' && <section className="admin" id="admin">
@@ -582,10 +707,7 @@ export default function App() {
             <label>ไซซ์<input value={newProduct.size} onChange={e => setNewProduct({ ...newProduct, size: e.target.value })} /></label>
             <label>สี<input value={newProduct.color} onChange={e => setNewProduct({ ...newProduct, color: e.target.value })} /></label>
             <label className="wide">รายละเอียด<textarea value={newProduct.description} onChange={e => setNewProduct({ ...newProduct, description: e.target.value })} /></label>
-            <label className="wide upload-label"><Upload size={18} /> เลือกรูปชุดหลายรูป
-              <input type="file" accept="image/*" multiple onChange={e => setFiles(Array.from(e.target.files || []))} />
-              <small>{files.length ? `เลือกรูปใหม่ ${files.length} รูป` : 'กดเพื่อเลือกรูปจากมือถือ'}</small>
-            </label>
+            <label className="wide upload-label"><Upload size={18} /> เลือกรูปชุดหลายรูป<input type="file" accept="image/*" multiple onChange={e => setFiles(Array.from(e.target.files || []))} /><small>{files.length ? `เลือกรูปใหม่ ${files.length} รูป` : 'กดเพื่อเลือกรูปจากมือถือ'}</small></label>
           </div>
           <button className="primary" type="submit" disabled={saving}>{saving ? 'กำลังบันทึก...' : editingId ? 'บันทึกการแก้ไข' : <><Plus size={16} /> เพิ่มชุด</>}</button>
           {editingId && <button type="button" className="outline" onClick={resetForm}>ยกเลิกการแก้ไข</button>}
@@ -602,95 +724,82 @@ export default function App() {
 
       {session && admin && adminView === 'bookings' && <section className="admin booking-page" id="admin-bookings">
         <div className="section-heading">
-          <div><span className="eyebrow">CUSTOMER BOOKINGS</span><h2>รายการจองของลูกค้า</h2><p>ตรวจสอบคำขอจอง ยอดชำระ และเอกสารลูกค้า</p></div>
+          <div><span className="eyebrow">CUSTOMER BOOKINGS</span><h2>รายการจองของลูกค้า</h2><p>ตรวจสอบคิว ยอดชำระ สลิป และเอกสาร</p></div>
           <button className="outline small" onClick={signOut}><LogOut size={15} /> ออกจากระบบ</button>
         </div>
-        <button className="outline" type="button" onClick={loadRentalBookings} disabled={loadingBookings}><RefreshCw size={16} /> {loadingBookings ? 'กำลังโหลด...' : 'รีเฟรชรายการจอง'}</button>
+        <button className="outline" onClick={loadRentalBookings} disabled={loadingBookings}><RefreshCw size={16} /> {loadingBookings ? 'กำลังโหลด...' : 'รีเฟรชรายการจอง'}</button>
         <div className="booking-summary">
           <div className="booking-stat"><span>การจองทั้งหมด</span><strong>{rentalBookings.length}</strong></div>
-          <div className="booking-stat"><span>รอตรวจสอบคิว</span><strong>{rentalBookings.filter(x => x.status === 'pending').length}</strong></div>
-          <div className="booking-stat"><span>รอตรวจยอด</span><strong>{rentalBookings.filter(x => x.payment_status === 'submitted').length}</strong></div>
+          <div className="booking-stat"><span>รอตรวจสอบ</span><strong>{rentalBookings.filter(x => x.status === 'pending').length}</strong></div>
+          <div className="booking-stat"><span>รอตรวจสลิป</span><strong>{rentalBookings.filter(x => x.payment_status === 'submitted').length}</strong></div>
         </div>
-        {loadingBookings ? <p className="empty">กำลังโหลดรายการจอง...</p> : !rentalBookings.length ? <div className="empty"><span>♡</span><h3>ยังไม่มีรายการจอง</h3></div> :
-          <div className="booking-list">{rentalBookings.map(item => <article className="booking-card" key={item.id}>
+        {loadingBookings ? <p className="empty">กำลังโหลดรายการจอง...</p> : !rentalBookings.length ? <div className="empty"><span>♡</span><h3>ยังไม่มีรายการจอง</h3></div> : <div className="booking-list">
+          {rentalBookings.map(item => <article className="booking-card" key={item.id}>
             <div className="booking-card-head"><h3>{item.product_name}</h3><span className={`booking-status ${item.status}`}>{statusText(item.status)}</span></div>
             <div className="booking-details">
               <p><b>ลูกค้า:</b> {item.customer_name}</p><p><b>เบอร์โทร:</b> {item.phone}</p>
-              <p><b>วันและเวลาเช่า:</b> {item.start_date} {item.start_time || ''}</p>
-              <p><b>วันและเวลาคืน:</b> {item.end_date} {item.end_time || ''}</p>
-              <p><b>ราคาเช่าต่อวัน:</b> {money(item.price_per_day)}</p><p><b>เงินมัดจำ:</b> {money(item.deposit)}</p>
+              <p><b>วันเวลาเช่า:</b> {item.start_date} {item.start_time || ''}</p><p><b>วันเวลาคืน:</b> {item.end_date} {item.end_time || ''}</p>
+              <p><b>ราคา/วัน:</b> {money(item.price_per_day)} · <b>มัดจำ:</b> {money(item.deposit)}</p>
               <p><b>ค่าจัดส่ง:</b> {money(item.delivery_fee)} ({item.delivery_zone || item.delivery_method || '-'})</p>
-              <p><b>สถานะชำระ:</b> {paymentText(item.payment_status)}</p>
-              <p><b>สถานะเอกสาร:</b> {verificationText(item.verification_status)}</p>
+              <p><b>สถานะชำระ:</b> {paymentText(item.payment_status)}</p><p><b>สถานะเอกสาร:</b> {verificationText(item.verification_status)}</p>
               <p><b>หมายเหตุ:</b> {item.notes || '-'}</p>
-              <div className="admin-form">
-                <label>ยอดรวมที่ร้านแจ้งลูกค้า (บาท)
-                  <input type="number" min="0" value={totalInputs[item.id] ?? ''} onChange={e => setTotalInputs(s => ({ ...s, [item.id]: e.target.value }))} />
-                </label>
-                <button className="outline small" onClick={() => saveBookingTotal(item)}>บันทึกยอดรวม</button>
-              </div>
-              {item.status === 'pending' && <button className="primary" onClick={() => updateBookingStatus(item.id, 'confirmed')}>อนุมัติคำขอ / แจ้งให้ชำระเงิน</button>}
-              {item.status === 'confirmed' && <button className="outline" onClick={() => updateBookingStatus(item.id, 'completed')}>บันทึกว่าเช่าสำเร็จ</button>}
-              {item.payment_slip_path && <div><p>สลิปการโอนเงิน</p><button className="outline small" onClick={() => openPrivateFile(item.payment_slip_path)}>เปิดดูสลิป</button>
-                {item.payment_status === 'submitted' && <>
-                  <button className="primary small" onClick={() => adminVerify(item, 'payment_status', 'verified')}>ยืนยันยอดเงิน</button>
-                  <button className="outline small" onClick={() => adminVerify(item, 'payment_status', 'rejected')}>ปฏิเสธสลิป</button>
-                </>}</div>}
-              {item.id_card_path && <p><button className="outline small" onClick={() => openPrivateFile(item.id_card_path)}>เปิดดูรูปบัตรประชาชน</button></p>}
-              {item.social_profile_path && <p><button className="outline small" onClick={() => openPrivateFile(item.social_profile_path)}>เปิดดูโปรไฟล์ IG / FB</button></p>}
-              {item.verification_status === 'submitted' && <>
-                <button className="primary small" onClick={() => adminVerify(item, 'verification_status', 'verified')}>ผ่านการตรวจเอกสาร</button>
-                <button className="outline small" onClick={() => adminVerify(item, 'verification_status', 'rejected')}>เอกสารไม่ผ่าน</button>
-              </>}
+              {item.status === 'pending' && <div className="booking-actions"><button type="button" onClick={() => updateBookingStatus(item.id, 'confirmed')}>อนุมัติคำขอ / แจ้งให้ชำระ</button><button type="button" className="outline" onClick={() => updateBookingStatus(item.id, 'declined')}>ปฏิเสธ</button></div>}
+              {item.status === 'confirmed' && <div className="booking-actions"><button type="button" onClick={() => updateBookingStatus(item.id, 'completed')}>เช่าสำเร็จ</button><button type="button" className="outline" onClick={() => updateBookingStatus(item.id, 'cancelled')}>ยกเลิก</button></div>}
+              <label>ยอดชำระรวมที่ร้านกำหนด (บาท)<input type="number" min="0" value={totalInputs[item.id] ?? ''} onChange={e => setTotalInputs(prev => ({ ...prev, [item.id]: e.target.value }))} /></label>
+              <button className="outline small" onClick={() => saveBookingTotal(item)}>บันทึกยอดชำระ</button>
+              {item.payment_slip_path && <button className="outline" onClick={() => openPrivateFile(item.payment_slip_path)}><FileCheck size={16} /> เปิดดูสลิป</button>}
+              {item.payment_status === 'submitted' && <div className="booking-actions"><button onClick={() => verifyPayment(item, 'verified')}>ตรวจสอบยอดแล้ว</button><button className="outline" onClick={() => verifyPayment(item, 'rejected')}>สลิปไม่ถูกต้อง</button></div>}
+              {item.id_card_path && <button className="outline" onClick={() => openPrivateFile(item.id_card_path)}>เปิดดูเอกสารบัตรประชาชน</button>}
+              {item.social_profile_path && <button className="outline" onClick={() => openPrivateFile(item.social_profile_path)}>เปิดดูโปรไฟล์ IG/FB</button>}
+              {item.verification_status === 'submitted' && <div className="booking-actions"><button onClick={() => verifyDocuments(item, 'verified')}>เอกสารผ่าน</button><button className="outline" onClick={() => verifyDocuments(item, 'rejected')}>เอกสารไม่ผ่าน</button></div>}
+              <label>บันทึกถึงลูกค้า / หมายเหตุแอดมิน<textarea value={adminNotes[item.id] ?? item.admin_notes ?? ''} onChange={e => setAdminNotes(prev => ({ ...prev, [item.id]: e.target.value }))} /></label>
             </div>
-          </article>)}</div>}
+          </article>)}
+        </div>}
       </section>}
 
       {session && !admin && <section className="admin" id="customer-profile">
         <div className="section-heading">
-          <div><span className="eyebrow">MEMBER ACCOUNT</span><h2>โปรไฟล์สมาชิก</h2><p>ข้อมูลส่วนตัว ประวัติการจอง และคะแนนสะสม</p></div>
+          <div><span className="eyebrow">MEMBER ACCOUNT</span><h2>โปรไฟล์สมาชิก</h2><p>ข้อมูลส่วนตัว ประวัติการจอง และสิทธิประโยชน์</p></div>
           <button className="outline small" onClick={signOut}><LogOut size={15} /> ออกจากระบบ</button>
         </div>
         {loadingCustomerProfile ? <p>กำลังโหลดข้อมูลสมาชิก...</p> : <>
           <div className="admin-products">
             <h3>ข้อมูลส่วนตัว</h3>
             <p>ชื่อ: {customerProfile?.full_name || session.user?.user_metadata?.full_name || 'ยังไม่มีข้อมูล'}</p>
-            <p>วันเกิด: {customerProfile?.birth_date || 'ยังไม่มีข้อมูล'}</p>
+            <p>วันเกิด: {customerProfile?.birth_date || session.user?.user_metadata?.birth_date || 'ยังไม่มีข้อมูล'}</p>
             <h3>คะแนนสะสม</h3>
             <p>แต้มปัจจุบัน: {customerRewards?.points ?? 0} แต้ม</p>
             <p>จำนวนครั้งที่เช่าสำเร็จ: {customerRewards?.completed_rentals ?? 0} ครั้ง</p>
           </div>
-
-          <h3><Bell size={18} /> การแจ้งเตือน</h3>
-          {!notifications.length ? <p>ยังไม่มีการแจ้งเตือน</p> : notifications.map(n => <div className="admin-product-row" key={n.id}>
-            <span>{n.message || n.title || 'มีการอัปเดตรายการจอง'}</span>
-            <small>{n.created_at ? new Date(n.created_at).toLocaleString('th-TH') : ''}</small>
-          </div>)}
-
-          <h3>ประวัติการจองของฉัน</h3>
-          {!customerBookings.length ? <p>ยังไม่มีประวัติการจอง</p> : <div className="booking-list">
-            {customerBookings.map(item => <article className="booking-card" key={item.id}>
+          <div className="admin-products">
+            <h3><Bell size={17} /> การแจ้งเตือน</h3>
+            {notifications.length ? notifications.map(n => <div className="admin-product-row" key={n.id}>
+              <span>{n.message || n.title || 'มีการอัปเดตการจอง'}</span>
+              {!n.is_read && <button className="outline small" onClick={() => markNotificationRead(n)}>อ่านแล้ว</button>}
+            </div>) : <p>ยังไม่มีการแจ้งเตือน</p>}
+          </div>
+          <div className="admin-products">
+            <h3>ประวัติการจอง ({customerBookings.length})</h3>
+            {customerBookings.length ? customerBookings.map(item => <article className="booking-card" key={item.id}>
               <div className="booking-card-head"><h3>{item.product_name}</h3><span className={`booking-status ${item.status}`}>{statusText(item.status)}</span></div>
-              <p>วันเช่า: {item.start_date} {item.start_time || ''}</p>
-              <p>วันคืน: {item.end_date} {item.end_time || ''}</p>
+              <p>วันเช่า: {item.start_date} {item.start_time || ''} ถึง {item.end_date} {item.end_time || ''}</p>
               <p>ยอดที่ร้านแจ้ง: {item.total_amount == null ? 'รอร้านสรุปยอด' : money(item.total_amount)}</p>
               <p>สถานะชำระเงิน: {paymentText(item.payment_status)}</p>
               <p>สถานะเอกสาร: {verificationText(item.verification_status)}</p>
-              {item.status === 'confirmed' && item.payment_status !== 'verified' && <>
-                <h4>ส่งสลิปการโอนเงิน</h4>
-                <input type="file" accept="image/*,.pdf" onChange={e => setSlipFiles(s => ({ ...s, [item.id]: e.target.files?.[0] || null }))} />
-              </>}
-              {item.verification_status !== 'verified' && <>
-                <h4>เอกสารยืนยันตัวตน (ลูกค้าใหม่)</h4>
-                <label>รูปบัตรประชาชน (ปิดเลขบัตรได้)<input type="file" accept="image/*" onChange={e => setIdFiles(s => ({ ...s, [item.id]: e.target.files?.[0] || null }))} /></label>
-                <label>ภาพโปรไฟล์ IG / FB<input type="file" accept="image/*" onChange={e => setSocialFiles(s => ({ ...s, [item.id]: e.target.files?.[0] || null }))} /></label>
-                <small>เอกสารจะถูกเก็บในพื้นที่ส่วนตัวของระบบ ไม่แสดงเป็นรูปสาธารณะ</small>
-              </>}
-              {(slipFiles[item.id] || idFiles[item.id] || socialFiles[item.id]) && <button className="primary" disabled={uploadingFor === item.id} onClick={() => customerUploadFiles(item)}>
-                <Upload size={16} /> {uploadingFor === item.id ? 'กำลังส่งไฟล์...' : 'ส่งไฟล์ให้ร้านตรวจสอบ'}
-              </button>}
-            </article>)}
-          </div>}
+              {item.status === 'confirmed' && item.payment_status !== 'verified' && <div className="upload-label">
+                <label>แนบสลิปโอนเงิน<input type="file" accept="image/*,.pdf" onChange={e => setSlipFiles(prev => ({ ...prev, [item.id]: e.target.files?.[0] || null }))} /></label>
+                <button className="primary" disabled={uploadingFor === item.id} onClick={() => submitSlip(item)}><CreditCard size={16} /> {uploadingFor === item.id ? 'กำลังส่ง...' : 'ส่งสลิปให้ร้านตรวจสอบ'}</button>
+              </div>}
+              {item.verification_status !== 'verified' && <div className="upload-label">
+                <p><b>เอกสารยืนยันตัวตนสำหรับลูกค้าใหม่</b></p>
+                <small>แนบรูปบัตรประชาชนโดยปิดเลขบัตรได้ และภาพโปรไฟล์ IG/FB ที่แสดงตัวตนจริง เก็บในพื้นที่ส่วนตัวของร้าน</small>
+                <label>รูปบัตรประชาชน<input type="file" accept="image/*,.pdf" onChange={e => setIdFiles(prev => ({ ...prev, [item.id]: e.target.files?.[0] || null }))} /></label>
+                <label>ภาพโปรไฟล์ IG/FB<input type="file" accept="image/*,.pdf" onChange={e => setSocialFiles(prev => ({ ...prev, [item.id]: e.target.files?.[0] || null }))} /></label>
+                <button className="outline" disabled={uploadingFor === item.id} onClick={() => submitIdentity(item)}><Upload size={16} /> {uploadingFor === item.id ? 'กำลังส่ง...' : 'ส่งเอกสารยืนยันตัวตน'}</button>
+              </div>}
+            </article>) : <p>ยังไม่มีประวัติการจองที่ผูกกับบัญชีนี้ หากจองโดยไม่เข้าสู่ระบบ รายการจะไม่ปรากฏในหน้านี้</p>}
+          </div>
         </>}
       </section>}
 
@@ -714,8 +823,7 @@ export default function App() {
       {showCustomerLogin && <div className="modal-backdrop" onClick={() => setShowCustomerLogin(false)}>
         <form className="modal" onSubmit={customerMode === 'register' ? customerSignUp : customerSignIn} onClick={e => e.stopPropagation()}>
           <button type="button" className="modal-close" onClick={() => setShowCustomerLogin(false)}><X /></button>
-          <span className="eyebrow">MEMBER ACCOUNT</span>
-          <h2>{customerMode === 'register' ? 'สมัครสมาชิก' : 'เข้าสู่ระบบสมาชิก'}</h2>
+          <span className="eyebrow">MEMBER ACCOUNT</span><h2>{customerMode === 'register' ? 'สมัครสมาชิก' : 'เข้าสู่ระบบสมาชิก'}</h2>
           {customerMode === 'register' && <>
             <label>ชื่อ-นามสกุล<input required value={customerName} onChange={e => setCustomerName(e.target.value)} /></label>
             <label>วันเกิด<input required type="date" value={customerBirthDate} onChange={e => setCustomerBirthDate(e.target.value)} /></label>
@@ -723,9 +831,7 @@ export default function App() {
           <label>อีเมล<input required type="email" value={customerEmail} onChange={e => setCustomerEmail(e.target.value)} /></label>
           <label>รหัสผ่าน<input required type="password" minLength={6} value={customerPassword} onChange={e => setCustomerPassword(e.target.value)} /></label>
           <button className="primary" type="submit">{customerMode === 'register' ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ'}</button>
-          <button type="button" className="text-btn" onClick={() => setCustomerMode(customerMode === 'register' ? 'login' : 'register')}>
-            {customerMode === 'register' ? 'มีบัญชีแล้ว? เข้าสู่ระบบ' : 'ยังไม่มีบัญชี? สมัครสมาชิก'}
-          </button>
+          <button type="button" className="text-btn" onClick={() => setCustomerMode(customerMode === 'register' ? 'login' : 'register')}>{customerMode === 'register' ? 'มีบัญชีแล้ว? เข้าสู่ระบบ' : 'ยังไม่มีบัญชี? สมัครสมาชิก'}</button>
         </form>
       </div>}
 
@@ -734,6 +840,7 @@ export default function App() {
           <button type="button" className="modal-close" onClick={() => setBooking(null)}><X /></button>
           <span className="eyebrow">BOOK YOUR DRESS</span><h2>จอง {booking.name}</h2>
           <p className="modal-price">{money(booking.price_per_day)} / วัน · มัดจำ {money(booking.deposit)}</p>
+          {!session && <p>เข้าสู่ระบบสมาชิกก่อนจอง หากต้องการดูประวัติการจองในบัญชี</p>}
           <label>ชื่อผู้จอง<input required value={customer.name} onChange={e => setCustomer({ ...customer, name: e.target.value })} /></label>
           <label>เบอร์โทร<input required type="tel" value={customer.phone} onChange={e => setCustomer({ ...customer, phone: e.target.value })} /></label>
           <div className="form-grid">
@@ -754,15 +861,10 @@ export default function App() {
           {['shop_delivery', 'shop_roundtrip'].includes(customer.deliveryMethod) && <label>พื้นที่จัดส่ง<select required value={customer.deliveryZone} onChange={e => setCustomer({ ...customer, deliveryZone: e.target.value })}>
             <option value="">-- เลือกพื้นที่ --</option><option value="หลังมอ">หลังมอ</option><option value="กังสดาล">กังสดาล</option>
           </select></label>}
-          {customer.deliveryMethod && <p>ค่าจัดส่ง: {
-            customer.deliveryMethod === 'pickup' ? 'ฟรี' :
-            customer.deliveryMethod === 'grab' ? 'ลูกค้าจ่าย Grab เอง' :
-            customer.deliveryMethod === 'shop_delivery' ? (customer.deliveryZone === 'หลังมอ' ? '15 บาท' : customer.deliveryZone === 'กังสดาล' ? '20 บาท' : 'กรุณาเลือกพื้นที่') :
-            (customer.deliveryZone === 'หลังมอ' ? '25 บาท' : customer.deliveryZone === 'กังสดาล' ? '35 บาท' : 'กรุณาเลือกพื้นที่')
-          }</p>}
+          {customer.deliveryMethod && <p>ค่าจัดส่ง: {customer.deliveryMethod === 'pickup' ? 'ฟรี' : customer.deliveryMethod === 'grab' ? 'ลูกค้าจ่าย Grab เอง' : customer.deliveryMethod === 'shop_delivery' ? (customer.deliveryZone === 'หลังมอ' ? '15 บาท' : customer.deliveryZone === 'กังสดาล' ? '20 บาท' : 'กรุณาเลือกพื้นที่') : (customer.deliveryZone === 'หลังมอ' ? '25 บาท' : customer.deliveryZone === 'กังสดาล' ? '35 บาท' : 'กรุณาเลือกพื้นที่')}</p>}
           <label>หมายเหตุ<textarea value={customer.notes} onChange={e => setCustomer({ ...customer, notes: e.target.value })} /></label>
           <button className="primary" type="submit" disabled={saving}><CalendarDays size={16} /> {saving ? 'กำลังส่งคำขอ...' : 'ส่งคำขอจอง'}</button>
-          <small>การส่งคำขอจองยังไม่ถือว่าได้รับการยืนยัน กรุณารอร้านตรวจสอบคิวและแจ้งยอดก่อนโอนเงิน</small>
+          <small>การส่งคำขอยังไม่ถือว่าได้รับการยืนยันหรือจองคิว กรุณารอร้านตรวจสอบและแจ้งยอดก่อนชำระเงิน</small>
         </form>
       </div>}
 
