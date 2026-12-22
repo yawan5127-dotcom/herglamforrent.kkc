@@ -122,11 +122,19 @@ const [loadingCustomerProfile, setLoadingCustomerProfile] = useState(false);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange(
-      (event, s) => {
-        setSession(s);
-        checkAdmin(s?.user);
-        if (event === 'PASSWORD_RECOVERY') setResetMode(true);
-      }
+    (event, s) => {
+  setSession(s);
+  checkAdmin(s?.user);
+
+  if (s?.user) {
+    loadCustomerData(s.user.id);
+  } else {
+    setCustomerProfile(null);
+    setCustomerRewards(null);
+  }
+
+  if (event === 'PASSWORD_RECOVERY') setResetMode(true);
+}
     );
 
     return () => listener.subscription.unsubscribe();
