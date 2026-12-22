@@ -746,7 +746,34 @@ style={{ cursor: 'zoom-in' }}
           </div>
         </section>
       )}
+{session && !admin && (
+  <section className="admin" id="customer-profile">
+    <div className="section-heading">
+      <div>
+        <span className="eyebrow">MEMBER ACCOUNT</span>
+        <h2>โปรไฟล์สมาชิก</h2>
+        <p>ข้อมูลส่วนตัวและสิทธิประโยชน์ของคุณ</p>
+      </div>
+      <button className="outline small" onClick={signOut}>
+        <LogOut size={15} /> ออกจากระบบ
+      </button>
+    </div>
 
+    {loadingCustomerProfile ? (
+      <p>กำลังโหลดข้อมูลสมาชิก...</p>
+    ) : (
+      <div className="admin-products">
+        <h3>ข้อมูลส่วนตัว</h3>
+        <p>ชื่อ: {customerProfile?.full_name || 'ยังไม่มีข้อมูล'}</p>
+        <p>วันเกิด: {customerProfile?.birth_date || 'ยังไม่มีข้อมูล'}</p>
+
+        <h3>คะแนนสะสม</h3>
+        <p>แต้มปัจจุบัน: {customerRewards?.points ?? 0} แต้ม</p>
+        <p>จำนวนครั้งที่เช่าสำเร็จ: {customerRewards?.completed_rentals ?? 0} ครั้ง</p>
+      </div>
+    )}
+  </section>
+)}
       <footer>
         <a className="brand" href="#"><span className="brand-mark">♡</span>Herglamforrent.kkc</a>
         <p>Made with love ♡</p>
