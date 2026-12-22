@@ -26,6 +26,7 @@ const emptyCustomer = {
 };
 
 export default function App() {
+  const [adminView, setAdminView] = useState('products');
   const [products, setProducts] = useState([]);
   const [photos, setPhotos] = useState({});
   const [selectedImage, setSelectedImage] = useState(null);
@@ -52,7 +53,7 @@ export default function App() {
   const [customer, setCustomer] = useState(emptyCustomer);
 
   const [menuOpen, setMenuOpen] = useState(false);
-
+const [adminView, setAdminView] = useState('products');
   const [newProduct, setNewProduct] = useState(emptyProduct);
   const [files, setFiles] = useState([]);
   const [editingId, setEditingId] = useState(null);
@@ -691,16 +692,17 @@ export default function App() {
 
         <div className="head-actions">
           {session && admin && (
-            <button
-              className="outline small"
-              onClick={() =>
-                document.getElementById('admin')?.scrollIntoView({
-                  behavior: 'smooth'
-                })
-              }
-            >
-              จัดการร้าน
-            </button>
+       <button onClick={() => {
+  setAdminView('products');
+  setMenuOpen(false);
+  setTimeout(() => {
+    document.getElementById('admin')?.scrollIntoView({
+      behavior: 'smooth'
+    });
+  }, 100);
+}}>
+  จัดการร้าน
+</button>
           )}
 
           <button
@@ -712,42 +714,107 @@ export default function App() {
           </button>
         </div>
       </header>
+{menuOpen && (
+  <div className="mobile-menu">
+    <a href="#collection" onClick={() => setMenuOpen(false)}>
+      ชุดเช่าทั้งหมด
+    </a>
 
-      {menuOpen && (
-        <div className="mobile-menu">
-          <a href="#collection" onClick={() => setMenuOpen(false)}>
-            ชุดเช่าทั้งหมด
-          </a>
-          <a href="#how" onClick={() => setMenuOpen(false)}>
-            วิธีเช่า
-          </a>
-          <a href="#contact" onClick={() => setMenuOpen(false)}>
-            ติดต่อร้าน
-          </a>
+    <a href="#how" onClick={() => setMenuOpen(false)}>
+      วิธีเช่า
+    </a>
 
-          <button
-            className="outline"
-            onClick={() => {
-              setShowLogin(true);
-              setMenuOpen(false);
-            }}
-          >
-            <LogIn size={16} /> เข้าสู่ระบบเจ้าของร้าน
-          </button>
+    <a href="#contact" onClick={() => setMenuOpen(false)}>
+      ติดต่อร้าน
+    </a>
 
-          <button
-            className="outline"
-            onClick={() => {
-              setShowCustomerLogin(true);
-              setCustomerMode('login');
-              setMenuOpen(false);
-            }}
-          >
-            <LogIn size={16} /> เข้าสู่ระบบลูกค้า / สมัครสมาชิก
-          </button>
-        </div>
-      )}
+    {session && admin && (
+      <>
+        <div className="menu-divider" />
+        <p className="menu-title">จัดการร้าน</p>
 
+        <button
+          className="outline"
+          onClick={() => {
+            setAdminView('products');
+            setMenuOpen(false);
+            setTimeout(() => {
+              document.getElementById('admin')?.scrollIntoView({
+                behavior: 'smooth'
+              });
+            }, 100);
+          }}
+        >
+          <Pencil size={16} />
+          จัดการสินค้า
+        </button>
+
+        <button
+          className="outline"
+          onClick={() => {
+            setAdminView('bookings');
+            setMenuOpen(false);
+            setTimeout(() => {
+              document.getElementById('admin-bookings')?.scrollIntoView({
+                behavior: 'smooth'
+              });
+            }, 100);
+          }}
+        >
+          <CalendarDays size={16} />
+          รายการจองของลูกค้า
+          ({rentalBookings.length})
+        </button>
+
+        <button className="outline" onClick={signOut}>
+          <LogOut size={16} />
+          ออกจากระบบ
+        </button>
+      </>
+    )}
+
+    {!session && (
+      <>
+        <button
+          className="outline"
+          onClick={() => {
+            setShowLogin(true);
+            setMenuOpen(false);
+          }}
+        >
+          <LogIn size={16} />
+          เข้าสู่ระบบเจ้าของร้าน
+        </button>
+
+        <button
+          className="outline"
+          onClick={() => {
+            setShowCustomerLogin(true);
+            setCustomerMode('login');
+            setMenuOpen(false);
+          }}
+        >
+          <LogIn size={16} />
+          เข้าสู่ระบบลูกค้า / สมัครสมาชิก
+        </button>
+      </>
+    )}
+
+    {session && !admin && (
+      <button
+        className="outline"
+        onClick={() => {
+          setMenuOpen(false);
+          document.getElementById('customer-profile')?.scrollIntoView({
+            behavior: 'smooth'
+          });
+        }}
+      >
+        โปรไฟล์สมาชิก
+      </button>
+    )}
+  </div>
+)}
       <section className="hero">
         <div className="hero-copy">
           <span className="eyebrow">DRESS RENTAL • THAILAND</span>
