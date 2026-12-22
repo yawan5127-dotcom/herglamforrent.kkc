@@ -258,7 +258,7 @@ footer {
 }
 .text-btn { border: 0; background: none; color: var(--wine); cursor: pointer; }
 .mobile-menu {
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 15px;
   padding: 20px;
