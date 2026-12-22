@@ -968,204 +968,241 @@ const [adminView, setAdminView] = useState('products');
       </section>
 
       {/* หน้าจัดการร้าน */}
-      {session && admin && (
-        <section className="admin" id="admin">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">STORE MANAGEMENT</span>
-              <h2>จัดการชุดของร้าน</h2>
-              <p>เพิ่ม แก้ไข ลบสินค้า และอัปโหลดรูปหลายรูป</p>
-            </div>
+    {/* หน้าจัดการร้าน */}
+{session && admin && adminView === 'products' && (
+  <section className="admin" id="admin">
+    <div className="section-heading">
+      <div>
+        <span className="eyebrow">STORE MANAGEMENT</span>
+        <h2>จัดการชุดของร้าน</h2>
+        <p>เพิ่ม แก้ไข ลบสินค้า และอัปโหลดรูปหลายรูป</p>
+      </div>
 
-            <button className="outline small" onClick={signOut}>
-              <LogOut size={15} /> ออกจากระบบ
-            </button>
-          </div>
+      <button className="outline small" onClick={signOut}>
+        <LogOut size={15} /> ออกจากระบบ
+      </button>
+    </div>
 
-          <div className="admin-products">
-            <h3>รายการจองของลูกค้า ({rentalBookings.length})</h3>
+    <form className="admin-form" onSubmit={saveProduct}>
+      <h3>{editingId ? 'แก้ไขสินค้า' : 'เพิ่มสินค้าใหม่'}</h3>
 
-            <button
-              className="outline"
-              type="button"
-              onClick={loadRentalBookings}
-              disabled={loadingBookings}
-            >
-              {loadingBookings ? 'กำลังโหลด...' : 'โหลดรายการจองใหม่'}
-            </button>
+      <div className="form-grid">
+        <label>
+          ชื่อชุด
+          <input
+            required
+            value={newProduct.name}
+            onChange={e => setNewProduct({
+              ...newProduct,
+              name: e.target.value
+            })}
+          />
+        </label>
 
-            {loadingBookings ? (
-              <p>กำลังโหลดรายการจอง...</p>
-            ) : rentalBookings.length === 0 ? (
-              <p>ยังไม่มีรายการจอง</p>
-            ) : (
-              rentalBookings.map(item => (
-                <div className="admin-product-row" key={item.id}>
-                  <strong>{item.product_name}</strong>
-                  <span>ลูกค้า: {item.customer_name}</span>
-                  <span>โทร: {item.phone}</span>
-                  <span>วันเริ่มเช่า: {item.start_date}</span>
-                  <span>วันคืนชุด: {item.end_date}</span>
-                  <span>สถานะ: {item.status}</span>
-                  <span>หมายเหตุ: {item.notes || '-'}</span>
-                </div>
-              ))
-            )}
-          </div>
+        <label>
+          ราคาเช่าต่อวัน (บาท)
+          <input
+            required
+            type="number"
+            min="0"
+            value={newProduct.price_per_day}
+            onChange={e => setNewProduct({
+              ...newProduct,
+              price_per_day: e.target.value
+            })}
+          />
+        </label>
 
-          <form className="admin-form" onSubmit={saveProduct}>
-            <h3>{editingId ? 'แก้ไขสินค้า' : 'เพิ่มสินค้าใหม่'}</h3>
+        <label>
+          เงินมัดจำ (บาท)
+          <input
+            type="number"
+            min="0"
+            value={newProduct.deposit}
+            onChange={e => setNewProduct({
+              ...newProduct,
+              deposit: e.target.value
+            })}
+          />
+        </label>
 
-            <div className="form-grid">
-              <label>
-                ชื่อชุด
-                <input
-                  required
-                  value={newProduct.name}
-                  onChange={e =>
-                    setNewProduct({
-                      ...newProduct,
-                      name: e.target.value
-                    })
-                  }
-                />
-              </label>
+        <label>
+          ไซซ์
+          <input
+            value={newProduct.size}
+            onChange={e => setNewProduct({
+              ...newProduct,
+              size: e.target.value
+            })}
+          />
+        </label>
 
-              <label>
-                ราคาเช่าต่อวัน (บาท)
-                <input
-                  required
-                  type="number"
-                  min="0"
-                  value={newProduct.price_per_day}
-                  onChange={e =>
-                    setNewProduct({
-                      ...newProduct,
-                      price_per_day: e.target.value
-                    })
-                  }
-                />
-              </label>
+        <label>
+          สี
+          <input
+            value={newProduct.color}
+            onChange={e => setNewProduct({
+              ...newProduct,
+              color: e.target.value
+            })}
+          />
+        </label>
 
-              <label>
-                เงินมัดจำ (บาท)
-                <input
-                  type="number"
-                  min="0"
-                  value={newProduct.deposit}
-                  onChange={e =>
-                    setNewProduct({
-                      ...newProduct,
-                      deposit: e.target.value
-                    })
-                  }
-                />
-              </label>
+        <label className="wide">
+          รายละเอียด
+          <textarea
+            value={newProduct.description}
+            onChange={e => setNewProduct({
+              ...newProduct,
+              description: e.target.value
+            })}
+          />
+        </label>
 
-              <label>
-                ไซซ์
-                <input
-                  value={newProduct.size}
-                  onChange={e =>
-                    setNewProduct({
-                      ...newProduct,
-                      size: e.target.value
-                    })
-                  }
-                />
-              </label>
+        <label className="wide upload-label">
+          <Upload size={18} /> เลือกรูปชุดหลายรูป
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            onChange={e => setFiles(Array.from(e.target.files || []))}
+          />
+          <small>
+            {files.length
+              ? `เลือกรูปใหม่ ${files.length} รูป`
+              : 'กดเพื่อเลือกรูปจากมือถือ'}
+          </small>
+        </label>
+      </div>
 
-              <label>
-                สี
-                <input
-                  value={newProduct.color}
-                  onChange={e =>
-                    setNewProduct({
-                      ...newProduct,
-                      color: e.target.value
-                    })
-                  }
-                />
-              </label>
+      <button className="primary" type="submit" disabled={saving}>
+        {saving
+          ? 'กำลังบันทึก...'
+          : editingId
+            ? 'บันทึกการแก้ไข'
+            : <><Plus size={16} /> เพิ่มชุด</>}
+      </button>
 
-              <label className="wide">
-                รายละเอียด
-                <textarea
-                  value={newProduct.description}
-                  onChange={e =>
-                    setNewProduct({
-                      ...newProduct,
-                      description: e.target.value
-                    })
-                  }
-                />
-              </label>
-
-              <label className="wide upload-label">
-                <Upload size={18} /> เลือกรูปชุดหลายรูป
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={e =>
-                    setFiles(Array.from(e.target.files || []))
-                  }
-                />
-                <small>
-                  {files.length
-                    ? `เลือกรูปใหม่ ${files.length} รูป`
-                    : 'กดเพื่อเลือกรูปจากมือถือ'}
-                </small>
-              </label>
-            </div>
-
-            <button className="primary" type="submit" disabled={saving}>
-              {saving
-                ? 'กำลังบันทึก...'
-                : editingId
-                  ? 'บันทึกการแก้ไข'
-                  : <><Plus size={16} /> เพิ่มชุด</>}
-            </button>
-
-            {editingId && (
-              <button
-                type="button"
-                className="outline"
-                onClick={resetForm}
-              >
-                ยกเลิกการแก้ไข
-              </button>
-            )}
-          </form>
-
-          <div className="admin-products">
-            <h3>รายการสินค้า ({products.length})</h3>
-
-            {products.map(p => (
-              <div className="admin-product-row" key={p.id}>
-                <strong>{p.name}</strong>
-                <span>{money(p.price_per_day)} / วัน</span>
-
-                <button
-                  className="outline small"
-                  type="button"
-                  onClick={() => startEdit(p)}
-                >
-                  <Pencil size={15} /> แก้ไข
-                </button>
-
-                <button
-                  className="outline small"
-                  type="button"
-                  onClick={() => deleteProduct(p)}
-                >
-                  <Trash2 size={15} /> ลบ
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
+      {editingId && (
+        <button type="button" className="outline" onClick={resetForm}>
+          ยกเลิกการแก้ไข
+        </button>
       )}
+    </form>
+
+    <div className="admin-products">
+      <h3>รายการสินค้า ({products.length})</h3>
+
+      {products.map(p => (
+        <div className="admin-product-row" key={p.id}>
+          <strong>{p.name}</strong>
+          <span>{money(p.price_per_day)} / วัน</span>
+
+          <button
+            className="outline small"
+            type="button"
+            onClick={() => startEdit(p)}
+          >
+            <Pencil size={15} /> แก้ไข
+          </button>
+
+          <button
+            className="outline small"
+            type="button"
+            onClick={() => deleteProduct(p)}
+          >
+            <Trash2 size={15} /> ลบ
+          </button>
+        </div>
+      ))}
+    </div>
+  </section>
+)}
+
+{/* หน้าแยกรายการจองของลูกค้า */}
+{session && admin && adminView === 'bookings' && (
+  <section className="admin booking-page" id="admin-bookings">
+    <div className="section-heading">
+      <div>
+        <span className="eyebrow">CUSTOMER BOOKINGS</span>
+        <h2>รายการจองของลูกค้า</h2>
+        <p>ตรวจสอบคำขอจองและข้อมูลการติดต่อของลูกค้า</p>
+      </div>
+
+      <button className="outline small" onClick={signOut}>
+        <LogOut size={15} /> ออกจากระบบ
+      </button>
+    </div>
+
+    <button
+      className="outline"
+      type="button"
+      onClick={loadRentalBookings}
+      disabled={loadingBookings}
+    >
+      <CalendarDays size={16} />
+      {loadingBookings ? 'กำลังโหลด...' : 'รีเฟรชรายการจอง'}
+    </button>
+
+    <div className="booking-summary">
+      <div className="booking-stat">
+        <span>การจองทั้งหมด</span>
+        <strong>{rentalBookings.length}</strong>
+      </div>
+
+      <div className="booking-stat">
+        <span>รอยืนยัน</span>
+        <strong>
+          {rentalBookings.filter(item => item.status === 'pending').length}
+        </strong>
+      </div>
+
+      <div className="booking-stat">
+        <span>ยืนยันแล้ว</span>
+        <strong>
+          {rentalBookings.filter(item => item.status === 'confirmed').length}
+        </strong>
+      </div>
+    </div>
+
+    {loadingBookings ? (
+      <p className="empty">กำลังโหลดรายการจอง...</p>
+    ) : rentalBookings.length === 0 ? (
+      <div className="empty">
+        <span>♡</span>
+        <h3>ยังไม่มีรายการจอง</h3>
+        <p>เมื่อมีลูกค้าส่งคำขอจอง รายการจะแสดงที่หน้านี้</p>
+      </div>
+    ) : (
+      <div className="booking-list">
+        {rentalBookings.map(item => (
+          <article className="booking-card" key={item.id}>
+            <div className="booking-card-head">
+              <h3>{item.product_name}</h3>
+              <span className={`booking-status ${item.status}`}>
+                {item.status === 'pending'
+                  ? 'รอยืนยัน'
+                  : item.status === 'confirmed'
+                    ? 'ยืนยันแล้ว'
+                    : item.status}
+              </span>
+            </div>
+
+            <div className="booking-details">
+              <p><b>ลูกค้า:</b> {item.customer_name}</p>
+              <p><b>เบอร์โทร:</b> {item.phone}</p>
+              <p><b>วันเริ่มเช่า:</b> {item.start_date}</p>
+              <p><b>วันคืนชุด:</b> {item.end_date}</p>
+              <p><b>ราคาเช่าต่อวัน:</b> {money(item.price_per_day)}</p>
+              <p><b>เงินมัดจำ:</b> {money(item.deposit)}</p>
+              <p><b>หมายเหตุ:</b> {item.notes || '-'}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+    )}
+  </section>
+)}
 
       {/* โปรไฟล์ลูกค้า */}
       {session && !admin && (
