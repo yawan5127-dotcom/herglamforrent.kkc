@@ -17,15 +17,19 @@ const emptyProduct = {
   color: ''
 };
 
+
 const emptyCustomer = {
   name: '',
   phone: '',
   start: '',
   end: '',
+  startTime: '',
+  endTime: '',
   notes: '',
   deliveryMethod: '',
   deliveryZone: ''
 };
+
 
 export default function App() {
   
@@ -1533,6 +1537,38 @@ async function submitBooking(e) {
               </label>
             </div>
             
+            <div className="form-grid">
+              <label>
+                เวลาเริ่มเช่า
+                <input
+                  required
+                  type="time"
+                  value={customer.startTime}
+                  onChange={e =>
+                    setCustomer({
+                      ...customer,
+                      startTime: e.target.value
+                    })
+                  }
+                />
+              </label>
+
+              <label>
+                เวลาคืนชุด
+                <input
+                  required
+                  type="time"
+                  value={customer.endTime}
+                  onChange={e =>
+                    setCustomer({
+                      ...customer,
+                      endTime: e.target.value
+                    })
+                  }
+                />
+              </label>
+            </div>
+
             <label>
               วิธีรับชุด
               <select
