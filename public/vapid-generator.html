@@ -1,4 +1,13 @@
 
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fff1f5">
+  <title>HER GLAM - VAPID Generator</title>
+  <style>
+  
 body {
   font-family: sans-serif;
   max-width: 600px;
@@ -32,4 +41,94 @@ button {
   border-radius: 8px;
   font-size: 16px;
 }
+
+     
+  </style>
+</head>
+
+<body>
+  <h2>HER GLAM FOR RENT</h2>
+  <h3>VAPID Key Generator</h3>
+
+  <p>กดปุ่มเพื่อสร้างกุญแจสำหรับ Push Notification</p>
+
+  <button id="generate">สร้าง VAPID Keys</button>
+
+  <p><strong>Public Key</strong></p>
+  <textarea id="publicKey" rows="4" readonly></textarea>
+
+  <p><strong>Private Key</strong></p>
+  <textarea id="privateKey" rows="4" readonly></textarea>
+
+  <script>
+    function base64url(bytes) {
+      let binary = '';
+
+      bytes.forEach(byte => {
+        binary += String.fromCharCode(byte);
+      });
+
+      return btoa(binary)
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+    }
+
+    document.getElementById('generate').addEventListener(
+      'click',
+      async () => {
+        try {
+          const pair = await crypto.subtle.generateKey(
+            {
+              name: 'ECDSA',
+              namedCurve: 'P-256'
+            },
+            true,
+            ['sign', 'verify']
+          );
+
+          const publicJwk = await crypto.subtle.exportKey(
+            'jwk',
+            pair.publicKey
+          );
+
+          const privateJwk = await crypto.subtle.exportKey(
+            'jwk',
+            pair.privateKey
+          );
+
+          const decode = value => {
+            const padded = value
+              .replace(/-/g, '+')
+              .replace(/_/g, '/');
+
+            return Uint8Array.from(
+              atob(padded + '='.repeat((4 - padded.length % 4) % 4)),
+              c => c.charCodeAt(0)
+            );
+          };
+
+          const x = decode(publicJwk.x);
+          const y = decode(publicJwk.y);
+
+          const publicBytes = new Uint8Array(65);
+
+          publicBytes[0] = 4;
+          publicBytes.set(x, 1);
+          publicBytes.set(y, 33);
+
+          document.getElementById('publicKey').value =
+            base64url(publicBytes);
+
+          document.getElementById('privateKey').value =
+            privateJwk.d;
+
+        } catch (error) {
+          alert('สร้างกุญแจไม่สำเร็จ: ' + error.message);
+        }
+      }
+    );
+  </script>
+</body>
+</html>
 
