@@ -618,6 +618,15 @@ async function submitBooking(e) {
     return;
   }
 
+  
+if (
+  customer.start === customer.end &&
+  customer.endTime <= customer.startTime
+) {
+  setNotice('เวลาคืนชุดต้องอยู่หลังเวลาเริ่มเช่า');
+  return;
+}
+
   if (!customer.deliveryMethod) {
     setNotice('กรุณาเลือกวิธีรับชุด');
     return;
@@ -662,8 +671,12 @@ async function submitBooking(e) {
         product_name: booking.name,
         customer_name: customer.name.trim(),
         phone: customer.phone.trim(),
-        start_date: customer.start,
-        end_date: customer.end,
+        
+start_date: customer.start,
+end_date: customer.end,
+start_time: customer.startTime,
+end_time: customer.endTime,
+
         notes: customer.notes || '',
         price_per_day: Number(booking.price_per_day || 0),
         deposit: Number(booking.deposit || 0),
