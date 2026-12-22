@@ -44,6 +44,8 @@ const [loadingCustomerProfile, setLoadingCustomerProfile] = useState(false);
   const [files, setFiles] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [rentalBookings, setRentalBookings] = useState([]);
+const [loadingBookings, setLoadingBookings] = useState(false);
 
   // ระบบสมาชิกของลูกค้า
   const [showCustomerLogin, setShowCustomerLogin] = useState(false);
@@ -457,6 +459,29 @@ async function submitBooking(e) {
     setNotice('วันคืนชุดต้องไม่ก่อนวันเริ่มเช่า');
     return;
   }
+  async function submitBooking(e) {
+  // โค้ดเดิมทั้งหมดของคุณ
+}
+
+// วางฟังก์ชัน loadRentalBookings() ตรงนี้
+async function loadRentalBookings() {
+  if (!supabase) return;
+
+  setLoadingBookings(true);
+
+  const { data, error } = await supabase
+    .from('rental_bookings')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    setNotice('โหลดรายการจองไม่สำเร็จ: ' + error.message);
+  } else {
+    setRentalBookings(data || []);
+  }
+
+  setLoadingBookings(false);
+}
 
   setSaving(true);
 
@@ -760,6 +785,34 @@ style={{ cursor: 'zoom-in' }}
               </button>
             )}
           </form>
+          <div className="admin-products">
+  <h3>รายการจองของลูกค้า ({rentalBookings.length})</h3>
+
+  <button
+    className="outline"
+    type="button"
+    onClick={loadRentalBookings}
+    disabled={loadingBookings}
+  >
+    {loadingBookings ? 'กำลังโหลด...' : 'โหลดรายการจอง'}
+  </button>
+
+  {rentalBookings.length === 0 ? (
+    <p>ยังไม่มีรายการจอง หรือกดโหลดรายการจองเพื่อตรวจสอบ</p>
+  ) : (
+    rentalBookings.map(item => (
+      <div className="admin-product-row" key={item.id}>
+        <strong>{item.product_name}</strong>
+        <span>ลูกค้า: {item.customer_name}</span>
+        <span>โทร: {item.phone}</span>
+        <span>วันเช่า: {item.start_date}</span>
+        <span>วันคืน: {item.end_date}</span>
+        <span>สถานะ: {item.status}</span>
+        <span>หมายเหตุ: {item.notes || '-'}</span>
+      </div>
+    ))
+  )}
+</div>
 
           <div className="admin-products">
             <h3>รายการสินค้า ({products.length})</h3>
