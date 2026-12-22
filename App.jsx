@@ -239,7 +239,19 @@ async function customerSignUp(e) {
 
   setNotice('ออกจากระบบแล้ว');
 }
-    
+    async function signOut() {
+  if (!supabase) return;
+
+  const { error } = await supabase.auth.signOut();
+
+  if (error) {
+    setNotice(error.message);
+    return;
+  }
+
+  setNotice('ออกจากระบบแล้ว');
+}
+
 async function customerSignUp(e) {
   e.preventDefault();
 
@@ -288,11 +300,6 @@ async function customerSignIn(e) {
   setNotice('เข้าสู่ระบบสมาชิกสำเร็จ');
   setShowCustomerLogin(false);
 }
-
-    await supabase.auth.signOut();
-    setNotice('ออกจากระบบแล้ว');
-  }
-
   function resetForm() {
     setNewProduct(emptyProduct);
     setFiles([]);
