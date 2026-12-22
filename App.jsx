@@ -575,51 +575,7 @@ const [adminView, setAdminView] = useState('products');
   }
 
   // ส่งคำขอจอง
-  async function submitBooking(e) {
-    e.preventDefault();
-
-    if (!supabase || !booking || saving) return;
-
-    if (!customer.start || !customer.end) {
-      setNotice('กรุณาเลือกวันเริ่มเช่าและวันคืนชุด');
-      return;
-    }
-
-    if (customer.end < customer.start) {
-      setNotice('วันคืนชุดต้องไม่ก่อนวันเริ่มเช่า');
-      return;
-    }
-
-    setSaving(true);
-
-    try {
-      const { error } = await supabase
-        .from('rental_bookings')
-        .insert({
-          product_id: String(booking.id),
-          product_name: booking.name,
-          customer_name: customer.name,
-          phone: customer.phone,
-          start_date: customer.start,
-          end_date: customer.end,
-          notes: customer.notes,
-          price_per_day: Number(booking.price_per_day || 0),
-          deposit: Number(booking.deposit || 0),
-          status: 'pending'
-        });
-
-      if (error) throw error;
-
-      setNotice('ส่งคำขอจองสำเร็จแล้ว ร้านจะติดต่อกลับเพื่อยืนยัน');
-
-      setBooking(null);
-      setCustomer(emptyCustomer);
-    } catch (error) {
-      setNotice('ส่งคำขอจองไม่สำเร็จ: ' + error.message);
-    } finally {
-      setSaving(false);
-    }
-  }
+  
 
   if (!supabase) {
     return (
@@ -634,6 +590,65 @@ const [adminView, setAdminView] = useState('products');
       </main>
     );
   }
+
+async function submitBooking(e) {
+  e.preventDefault();
+
+  if (!supabase || !booking || saving) return;
+
+  if (!customer.name.trim() || !customer.phone.trim()) {
+    setNotice('กรุณากรอกชื่อและเบอร์โทรศัพท์');
+    return;
+  }
+
+  if (!customer.start || !customer.end) {
+    setNotice('กรุณาเลือกวันเริ่มเช่าและวันคืนชุด');
+    return;
+  }
+
+  if (customer.end < customer.start) {
+    setNotice('วันคืนชุดต้องไม่ก่อนวันเริ่มเช่า');
+    return;
+  }
+
+  setSaving(true);
+
+  try {
+    const { data: { user }, error: userError } =
+      await supabase.auth.getUser();
+
+    if (userError) throw userError;
+
+    const { error } = await supabase
+      .from('rental_bookings')
+      .insert({
+        customer_id: user?.id || null,
+        product_id: String(booking.id),
+        product_name: booking.name,
+        customer_name: customer.name.trim(),
+        phone: customer.phone.trim(),
+        start_date: customer.start,
+        end_date: customer.end,
+        notes: customer.notes || '',
+        price_per_day: Number(booking.price_per_day || 0),
+        deposit: Number(booking.deposit || 0),
+        status: 'pending',
+        payment_status: 'pending',
+        delivery_fee: 0
+      });
+
+    if (error) throw error;
+
+    setNotice('ส่งคำขอจองสำเร็จแล้ว กรุณารอร้านตรวจสอบคิวและติดต่อกลับ');
+
+    setBooking(null);
+    setCustomer(emptyCustomer);
+  } catch (error) {
+    setNotice('ส่งคำขอจองไม่สำเร็จ: ' + error.message);
+  } finally {
+    setSaving(false);
+  }
+}
 
   if (resetMode) {
     return (
