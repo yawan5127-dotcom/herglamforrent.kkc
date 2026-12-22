@@ -1,0 +1,12 @@
+
+{
+  "name": "HER GLAM FOR RENT",
+  "short_name": "HER GLAM",
+  "description": "บริการเช่าชุด HER GLAM FOR RENT",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fff1f5",
+  "theme_color": "#fff1f5",
+  "orientation": "portrait"
+}
