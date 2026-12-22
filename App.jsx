@@ -773,7 +773,7 @@ const [adminView, setAdminView] = useState('products');
       </>
     )}
 
-    {!session && (
+    {!admin && (
       <>
         <button
           className="outline"
