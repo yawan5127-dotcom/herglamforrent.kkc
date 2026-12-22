@@ -187,6 +187,56 @@ export default function App() {
   }
 
   async function signOut() {
+    
+async function customerSignUp(e) {
+  e.preventDefault();
+
+  if (!supabase) return;
+
+  const { data, error } = await supabase.auth.signUp({
+    email: customerEmail,
+    password: customerPassword,
+    options: {
+      data: {
+        full_name: customerName,
+        birth_date: customerBirthDate
+      }
+    }
+  });
+
+  if (error) {
+    setNotice(error.message);
+    return;
+  }
+
+  setNotice(
+    data.session
+      ? 'สมัครสมาชิกสำเร็จแล้ว'
+      : 'สมัครสำเร็จ กรุณายืนยันอีเมลก่อนเข้าสู่ระบบ'
+  );
+
+  setShowCustomerLogin(false);
+}
+
+async function customerSignIn(e) {
+  e.preventDefault();
+
+  if (!supabase) return;
+
+  const { error } = await supabase.auth.signInWithPassword({
+    email: customerEmail,
+    password: customerPassword
+  });
+
+  if (error) {
+    setNotice(error.message);
+    return;
+  }
+
+  setNotice('เข้าสู่ระบบสมาชิกสำเร็จ');
+  setShowCustomerLogin(false);
+}
+
     await supabase.auth.signOut();
     setNotice('ออกจากระบบแล้ว');
   }
@@ -438,6 +488,16 @@ export default function App() {
           }}>
             <LogIn size={16} /> เข้าสู่ระบบเจ้าของร้าน
           </button>
+          <button
+  className="outline"
+  onClick={() => {
+    setShowCustomerLogin(true);
+    setCustomerMode('login');
+    setMenuOpen(false);
+  }}
+>
+  <LogIn size={16} /> เข้าสู่ระบบลูกค้า / สมัครสมาชิก
+</button>
         </div>
       )}
 
@@ -660,6 +720,71 @@ style={{ cursor: 'zoom-in' }}
           </form>
         </div>
       )}
+
+{showCustomerLogin && (
+  <div
+    className="modal-backdrop"
+    onClick={() => setShowCustomerLogin(false)}
+  >
+    <form
+      className="modal"
+      onSubmit={customerMode === 'register' ? customerSignUp : customerSignIn}
+      onClick={e => e.stopPropagation()}
+    >
+      <button
+        type="button"
+        className="modal-close"
+        onClick={() => setShowCustomerLogin(false)}
+      >
+        <X />
+      </button>
+
+      <span className="eyebrow">MEMBER ACCOUNT</span>
+      <h2>{customerMode === 'register' ? 'สมัครสมาชิก' : 'เข้าสู่ระบบสมาชิก'}</h2>
+
+      {customerMode === 'register' && (
+        <>
+          <label>ชื่อ-นามสกุล
+            <input required value={customerName}
+              onChange={e => setCustomerName(e.target.value)} />
+          </label>
+
+          <label>วันเกิด
+            <input required type="date" value={customerBirthDate}
+              onChange={e => setCustomerBirthDate(e.target.value)} />
+          </label>
+        </>
+      )}
+
+      <label>อีเมล
+        <input required type="email" value={customerEmail}
+          onChange={e => setCustomerEmail(e.target.value)} />
+      </label>
+
+      <label>รหัสผ่าน
+        <input required type="password" minLength={6}
+          value={customerPassword}
+          onChange={e => setCustomerPassword(e.target.value)} />
+      </label>
+
+      <button className="primary" type="submit">
+        {customerMode === 'register' ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ'}
+      </button>
+
+      <button
+        type="button"
+        className="text-btn"
+        onClick={() => setCustomerMode(
+          customerMode === 'register' ? 'login' : 'register'
+        )}
+      >
+        {customerMode === 'register'
+          ? 'มีบัญชีแล้ว? เข้าสู่ระบบ'
+          : 'ยังไม่มีบัญชี? สมัครสมาชิก'}
+      </button>
+    </form>
+  </div>
+)}
 
       {booking && (
         <div className="modal-backdrop" onClick={() => setBooking(null)}>
