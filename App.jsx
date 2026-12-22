@@ -226,20 +226,7 @@ const [loadingCustomerProfile, setLoadingCustomerProfile] = useState(false);
     setLoadingCustomerProfile(false);
   }
 }
-async function customerSignUp(e) {
-  async function signOut() {
-  if (!supabase) return;
-
-  const { error } = await supabase.auth.signOut();
-
-  if (error) {
-    setNotice(error.message);
-    return;
-  }
-
-  setNotice('ออกจากระบบแล้ว');
-}
-    async function signOut() {
+async function signOut() {
   if (!supabase) return;
 
   const { error } = await supabase.auth.signOut();
