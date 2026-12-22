@@ -30,6 +30,10 @@ export default function App() {
   const [resetMode, setResetMode] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  // ข้อมูลโปรไฟล์สมาชิก
+const [customerProfile, setCustomerProfile] = useState(null);
+const [customerRewards, setCustomerRewards] = useState(null);
+const [loadingCustomerProfile, setLoadingCustomerProfile] = useState(false);
   const [notice, setNotice] = useState('');
   const [booking, setBooking] = useState(null);
   const [customer, setCustomer] = useState({
@@ -185,8 +189,48 @@ export default function App() {
       setShowLogin(false);
     }
   }
+  async function loadCustomerData(userId) {
+  if (!supabase || !userId) return;
 
+  setLoadingCustomerProfile(true);
+
+  try {
+    const { data: profile, error: profileError } = await supabase
+      .from('customer_profiles')
+      .select('*')
+      .eq('user_id', userId)
+      .single();
+
+    const { data: rewards, error: rewardsError } = await supabase
+      .from('customer_rewards')
+      .select('*')
+      .eq('user_id', userId)
+      .single();
+
+    if (profileError) throw profileError;
+    if (rewardsError) throw rewardsError;
+
+    setCustomerProfile(profile);
+    setCustomerRewards(rewards);
+  } catch (error) {
+    setNotice('โหลดข้อมูลสมาชิกไม่สำเร็จ: ' + error.message);
+  } finally {
+    setLoadingCustomerProfile(false);
+  }
+}
+async function customerSignUp(e) {
   async function signOut() {
+  if (!supabase) return;
+
+  const { error } = await supabase.auth.signOut();
+
+  if (error) {
+    setNotice(error.message);
+    return;
+  }
+
+  setNotice('ออกจากระบบแล้ว');
+}
     
 async function customerSignUp(e) {
   e.preventDefault();
