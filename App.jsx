@@ -57,7 +57,7 @@ export default function App() {
 
   const [booking, setBooking] = useState(null);
   const [customer, setCustomer] = useState(emptyCustomer);
-
+const [paymentSlip, setPaymentSlip] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
 const [adminView, setAdminView] = useState('products');
   const [newProduct, setNewProduct] = useState(emptyProduct);
