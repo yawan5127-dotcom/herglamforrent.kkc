@@ -505,7 +505,16 @@ const [fbFiles, setFbFiles] = useState({});
     if (!customer.start || !customer.end) return notify('กรุณาเลือกวันเริ่มเช่าและวันคืนชุด');
     if (customer.end < customer.start) return notify('วันคืนชุดต้องไม่ก่อนวันเริ่มเช่า');
     if (!customer.startTime || !customer.endTime) return notify('กรุณาเลือกเวลาเริ่มเช่าและเวลาคืนชุด');
-    if (customer.start === customer.end && customer.endTime <= customer.startTime) return notify('เวลาคืนชุดต้องอยู่หลังเวลาเริ่มเช่า');
+    if (!customer.startTime || !customer.endTime) {
+  return notify('กรุณาเลือกเวลาเริ่มเช่า');
+}
+
+if (
+  customer.end !== nextDay(customer.start) ||
+  customer.endTime !== customer.startTime
+) {
+  return notify('วันคืนและเวลาคืนต้องตรงกับเงื่อนไข 24 ชั่วโมง');
+}
     if (!customer.deliveryMethod) return notify('กรุณาเลือกวิธีรับชุด');
 
     const needsZone = ['shop_delivery', 'shop_roundtrip'].includes(customer.deliveryMethod);
@@ -626,13 +635,16 @@ const [fbFiles, setFbFiles] = useState({});
       </header>
 
       {menuOpen && <div className="mobile-menu">
-        <a href="#collection" onClick={() => setMenuOpen(false)}>ชุดเช่าทั้งหมด</a>
+     <a href="#collection">ชุดเช่าทั้งหมด</a>
         <a href="#how" onClick={() => setMenuOpen(false)}>วิธีเช่า</a>
         <a href="#contact" onClick={() => setMenuOpen(false)}>ติดต่อร้าน</a>
         {session && admin ? <>
           <div className="menu-divider" />
           <p className="menu-title">จัดการร้าน</p>
-          <button className="outline" onClick={() => { setAdminView('products'); setMenuOpen(false); }}>จัดการสินค้า</button>
+          <button className="outline" onClick={() => {
+  setAdminView('products');
+  document.getElementById('admin')?.scrollIntoView({ behavior: 'smooth' });
+}}>จัดการสินค้า</button>
           <button className="outline" onClick={() => { setAdminView('bookings'); setMenuOpen(false); }}>รายการจอง ({rentalBookings.length})</button>
           <button className="outline" onClick={signOut}><LogOut size={16} /> ออกจากระบบ</button>
         </> : <>
