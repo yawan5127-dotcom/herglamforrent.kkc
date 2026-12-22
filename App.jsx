@@ -658,11 +658,12 @@ if (
   setSaving(true);
 
   try {
-    const { data: { user }, error: userError } =
-      await supabase.auth.getUser();
+  const { data: { session }, error: sessionError } =
+  await supabase.auth.getSession();
 
-    if (userError) throw userError;
+if (sessionError) throw sessionError;
 
+const user = session?.user ?? null;
     const { error } = await supabase
       .from('rental_bookings')
       .insert({
