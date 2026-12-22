@@ -4,7 +4,18 @@ import {
   Heart, Menu, X, Plus, LogIn, LogOut, Upload, Trash2,
   CalendarDays, Pencil, Bell, FileCheck, CreditCard, RefreshCw
 } from 'lucide-react';
+const VAPID_PUBLIC_KEY =
+  'BOUkzgEGgN3h7P5-kz7mg1I5E1v6PeNocaZ3FhLGXgKTKNBVFFi9o_UrQyBPmyhjjRnrYtQqWW23bgjvV9EhN3w';
 
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding)
+    .replace(/-/g, '+')
+    .replace(/_/g, '/');
+
+  const rawData = window.atob(base64);
+  return Uint8Array.from(rawData, char => char.charCodeAt(0));
+}
 const money = n => `฿${Number(n || 0).toLocaleString('th-TH')}`;
 const BUCKET = 'rental-private';
 function nextDay(dateString) {
@@ -94,9 +105,70 @@ export default function App() {
   const [slipFiles, setSlipFiles] = useState({});
   const [igFiles, setIgFiles] = useState({});
 const [fbFiles, setFbFiles] = useState({});
+const [pushBusy, setPushBusy] = useState(false);
+const [pushEnabled, setPushEnabled] = useState(false);
   const [totalInputs, setTotalInputs] = useState({});
   const [adminNotes, setAdminNotes] = useState({});
+async function enablePushNotifications() {
+  if (!session?.user) {
+    alert('กรุณาเข้าสู่ระบบก่อนเปิดแจ้งเตือน');
+    return;
+  }
 
+  if (
+    !('serviceWorker' in navigator) ||
+    !('PushManager' in window) ||
+    !('Notification' in window)
+  ) {
+    alert('อุปกรณ์หรือเบราว์เซอร์นี้ยังไม่รองรับ Push Notification');
+    return;
+  }
+
+  setPushBusy(true);
+
+  try {
+    const permission = await Notification.requestPermission();
+
+    if (permission !== 'granted') {
+      throw new Error('กรุณาอนุญาตการแจ้งเตือนในการตั้งค่าเบราว์เซอร์');
+    }
+
+    const registration = await navigator.serviceWorker.ready;
+
+    let subscription =
+      await registration.pushManager.getSubscription();
+
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey:
+          urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+      });
+    }
+
+    const { error } = await supabase
+      .from('push_subscriptions')
+      .upsert(
+        {
+          user_id: session.user.id,
+          endpoint: subscription.endpoint,
+          subscription: subscription.toJSON(),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'endpoint' }
+      );
+
+    if (error) throw error;
+
+    setPushEnabled(true);
+    alert('เปิดรับการแจ้งเตือนสำเร็จแล้ว');
+  } catch (error) {
+    console.error('Push subscription error:', error);
+    alert(error.message || 'เปิดแจ้งเตือนไม่สำเร็จ');
+  } finally {
+    setPushBusy(false);
+  }
+}
   function notify(message) {
     setNotice(message);
     window.scrollTo({ top: 0, behavior: 'smooth' });
