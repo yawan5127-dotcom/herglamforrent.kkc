@@ -41,6 +41,14 @@ export default function App() {
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
 
+  // ระบบสมาชิกของลูกค้า
+  const [showCustomerLogin, setShowCustomerLogin] = useState(false);
+  const [customerMode, setCustomerMode] = useState('login');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPassword, setCustomerPassword] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [customerBirthDate, setCustomerBirthDate] = useState('');
+
   async function loadProducts() {
     if (!supabase) {
       setLoading(false);
