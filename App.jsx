@@ -744,6 +744,20 @@ if (
           <a href="#contact">ติดต่อร้าน</a>
         </nav>
         <div className="head-actions">
+          {session?.user && (
+  <button
+    type="button"
+    onClick={copyAccessToken}
+    style={{
+      padding: '8px',
+      borderRadius: '8px',
+      background: '#fce7ef',
+      color: '#9d174d'
+    }}
+  >
+    คัดลอก Token
+  </button>
+)}
           {session && <div style={{ position: 'relative' }}>
             <button className="icon-btn" onClick={() => setShowNotifications(v => !v)} aria-label="การแจ้งเตือน" style={{ position: 'relative' }}>
               <Bell size={19} />
