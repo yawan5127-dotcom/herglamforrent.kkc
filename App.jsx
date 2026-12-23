@@ -751,6 +751,7 @@ if (
                 </button>
               ))}
             </div>}
+            </div>}
 {session && (
   <button
     type="button"
