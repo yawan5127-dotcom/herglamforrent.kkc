@@ -110,6 +110,38 @@ const [pushEnabled, setPushEnabled] = useState(false);
   const [totalInputs, setTotalInputs] = useState({});
   const [adminNotes, setAdminNotes] = useState({});
 async function enablePushNotifications() {
+  async function disablePushNotifications() {
+  if (!session?.user) return;
+
+  setPushBusy(true);
+
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+
+    if (subscription) {
+      const endpoint = subscription.endpoint;
+
+      const { error } = await supabase
+        .from('push_subscriptions')
+        .delete()
+        .eq('user_id', session.user.id)
+        .eq('endpoint', endpoint);
+
+      if (error) throw error;
+
+      await subscription.unsubscribe();
+    }
+
+    setPushEnabled(false);
+    alert('ปิดการแจ้งเตือนในโทรศัพท์แล้ว');
+  } catch (error) {
+    console.error('Disable push error:', error);
+    alert(error.message || 'ปิดการแจ้งเตือนไม่สำเร็จ');
+  } finally {
+    setPushBusy(false);
+  }
+}
   if (!session?.user) {
     alert('กรุณาเข้าสู่ระบบก่อนเปิดแจ้งเตือน');
     return;
@@ -724,6 +756,38 @@ if (
   <button
     className="outline"
     onClick={enablePushNotifications}
+    async function disablePushNotifications() {
+  if (!session?.user) return;
+
+  setPushBusy(true);
+
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+
+    if (subscription) {
+      const endpoint = subscription.endpoint;
+
+      const { error } = await supabase
+        .from('push_subscriptions')
+        .delete()
+        .eq('user_id', session.user.id)
+        .eq('endpoint', endpoint);
+
+      if (error) throw error;
+
+      await subscription.unsubscribe();
+    }
+
+    setPushEnabled(false);
+    alert('ปิดการแจ้งเตือนในโทรศัพท์แล้ว');
+  } catch (error) {
+    console.error('Disable push error:', error);
+    alert(error.message || 'ปิดการแจ้งเตือนไม่สำเร็จ');
+  } finally {
+    setPushBusy(false);
+  }
+}
     disabled={pushBusy}
     style={{ fontSize: 12, padding: '8px' }}
   >
