@@ -751,10 +751,6 @@ if (
                 </button>
               ))}
             </div>}
-          </div>}
-  </button>
-)}
-
 {session && (
   <button
     type="button"
