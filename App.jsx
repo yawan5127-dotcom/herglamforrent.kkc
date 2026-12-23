@@ -752,10 +752,15 @@ if (
               ))}
             </div>}
           </div>}
-     {session && (
+  </button>
+)}
+
+{session && (
   <button
     type="button"
-    className="outline"
+    role="switch"
+    aria-checked={pushEnabled}
+    aria-label="เปิดหรือปิด Push Notification"
     onClick={() => {
       if (pushBusy) return;
       if (pushEnabled) {
@@ -765,8 +770,45 @@ if (
       }
     }}
     disabled={pushBusy}
+    style={{
+      display: 'flex',
+      alignItems: 'center',
+      gap: 8,
+      padding: '7px 10px',
+      border: '1px solid #D5B36B',
+      borderRadius: 30,
+      background: '#580D18',
+      color: '#fff',
+      cursor: pushBusy ? 'wait' : 'pointer',
+      fontSize: 12,
+      fontWeight: 600,
+      opacity: pushBusy ? 0.6 : 1
+    }}
   >
-    {pushBusy ? 'กำลังทำงาน...' : pushEnabled ? 'ปิดแจ้งเตือน' : 'เปิดแจ้งเตือน'}
+    <Bell size={16} color="#D5B36B" />
+    <span>{pushEnabled ? 'เปิด' : 'ปิด'}</span>
+    <span
+      style={{
+        width: 38,
+        height: 22,
+        borderRadius: 20,
+        background: pushEnabled ? '#D5B36B' : '#777',
+        padding: 3,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: pushEnabled ? 'flex-end' : 'flex-start',
+        transition: 'all .2s'
+      }}
+    >
+      <span
+        style={{
+          width: 16,
+          height: 16,
+          borderRadius: '50%',
+          background: '#fff'
+        }}
+      />
+    </span>
   </button>
 )}
 
