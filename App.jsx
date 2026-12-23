@@ -169,7 +169,6 @@ const [pushEnabled, setPushEnabled] = useState(false);
     setPushBusy(false);
   }
 }
-
 async function disablePushNotifications() {
   if (!session?.user) return;
 
@@ -202,7 +201,7 @@ async function disablePushNotifications() {
     setPushBusy(false);
   }
 }
- 
+    
   function notify(message) {
     setNotice(message);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -758,38 +757,6 @@ if (
   <button
     className="outline"
     onClick={enablePushNotifications}
-    async function disablePushNotifications() {
-  if (!session?.user) return;
-
-  setPushBusy(true);
-
-  try {
-    const registration = await navigator.serviceWorker.ready;
-    const subscription = await registration.pushManager.getSubscription();
-
-    if (subscription) {
-      const endpoint = subscription.endpoint;
-
-      const { error } = await supabase
-        .from('push_subscriptions')
-        .delete()
-        .eq('user_id', session.user.id)
-        .eq('endpoint', endpoint);
-
-      if (error) throw error;
-
-      await subscription.unsubscribe();
-    }
-
-    setPushEnabled(false);
-    alert('ปิดการแจ้งเตือนในโทรศัพท์แล้ว');
-  } catch (error) {
-    console.error('Disable push error:', error);
-    alert(error.message || 'ปิดการแจ้งเตือนไม่สำเร็จ');
-  } finally {
-    setPushBusy(false);
-  }
-}
     
           <button className="icon-btn" onClick={() => setMenuOpen(!menuOpen)} aria-label="เมนู">{menuOpen ? <X /> : <Menu />}</button>
         </div>
