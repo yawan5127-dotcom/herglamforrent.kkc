@@ -65,6 +65,17 @@ export default function App() {
   const [selectedImage, setSelectedImage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState(null);
+  const copyAccessToken = async () => {
+  const { data, error } = await supabase.auth.getSession();
+
+  if (error || !data.session?.access_token) {
+    alert('ไม่พบ Access Token กรุณาเข้าสู่ระบบใหม่');
+    return;
+  }
+
+  await navigator.clipboard.writeText(data.session.access_token);
+  alert('คัดลอก Access Token แล้ว');
+};
   const [admin, setAdmin] = useState(false);
 
   const [showLogin, setShowLogin] = useState(false);
