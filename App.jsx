@@ -720,6 +720,20 @@ if (
             </div>}
           </div>}
           {session && admin && <button onClick={() => { setAdminView('products'); document.getElementById('admin')?.scrollIntoView({ behavior: 'smooth' }); }}>จัดการร้าน</button>}
+          {session && (
+  <button
+    className="outline"
+    onClick={enablePushNotifications}
+    disabled={pushBusy}
+    style={{ fontSize: 12, padding: '8px' }}
+  >
+    {pushBusy
+      ? 'กำลังเปิด...'
+      : pushEnabled
+        ? 'เปิดแจ้งเตือนแล้ว'
+        : 'เปิดแจ้งเตือน'}
+  </button>
+)}
           <button className="icon-btn" onClick={() => setMenuOpen(!menuOpen)} aria-label="เมนู">{menuOpen ? <X /> : <Menu />}</button>
         </div>
       </header>
