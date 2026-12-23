@@ -752,13 +752,31 @@ if (
               ))}
             </div>}
           </div>}
-          {session && admin && <button onClick={() => { setAdminView('products'); document.getElementById('admin')?.scrollIntoView({ behavior: 'smooth' }); }}>จัดการร้าน</button>}
-          {session && (
+     {session && (
   <button
+    type="button"
     className="outline"
-    onClick={enablePushNotifications}
-    
-          <button className="icon-btn" onClick={() => setMenuOpen(!menuOpen)} aria-label="เมนู">{menuOpen ? <X /> : <Menu />}</button>
+    onClick={() => {
+      if (pushBusy) return;
+      if (pushEnabled) {
+        disablePushNotifications();
+      } else {
+        enablePushNotifications();
+      }
+    }}
+    disabled={pushBusy}
+  >
+    {pushBusy ? 'กำลังทำงาน...' : pushEnabled ? 'ปิดแจ้งเตือน' : 'เปิดแจ้งเตือน'}
+  </button>
+)}
+
+<button
+  className="icon-btn"
+  onClick={() => setMenuOpen(v => !v)}
+  aria-label="เมนู"
+>
+  {menuOpen ? <X /> : <Menu />}
+</button>
         </div>
       </header>
 
